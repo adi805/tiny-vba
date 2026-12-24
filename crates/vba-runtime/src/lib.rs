@@ -401,7 +401,10 @@ impl<'a> IntrinsicContext<'a> {
         self
     }
 
-    pub const fn with_date_conversion(mut self, service: &'a dyn DateConversionService) -> Self {
+    pub const fn with_date_conversion_service(
+        mut self,
+        service: &'a dyn DateConversionService,
+    ) -> Self {
         self.date_conversion = Some(service);
         self
     }

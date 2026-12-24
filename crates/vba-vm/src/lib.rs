@@ -392,7 +392,7 @@ fn intrinsic_context<'a>(
     };
     let context = context.with_random_state(random_state);
     let context = match date_service {
-        Some(service) => context.with_date_conversion(service),
+        Some(service) => context.with_date_conversion_service(service),
         None => context,
     };
     match clock_service {
