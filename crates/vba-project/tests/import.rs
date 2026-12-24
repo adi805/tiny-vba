@@ -631,8 +631,10 @@ fn reads_an_excel_container_whose_root_entry_and_storage_start_sector_violate_th
     for entry in bytes[dir..].chunks_mut(128) {
         let len = usize::from(u16::from_le_bytes([entry[0x40], entry[0x41]])).saturating_sub(2);
         let units: Vec<u16> = entry[..len.min(64)]
-            .chunks_exact(2)
-            .map(|c| u16::from_le_bytes([c[0], c[1]]))
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|c| u16::from_le_bytes(*c))
             .collect();
         if entry[0x42] == 1 && String::from_utf16_lossy(&units) == "VBA" {
             entry[0x74..0x78].copy_from_slice(&0xfffffffeu32.to_le_bytes());
