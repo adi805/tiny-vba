@@ -493,6 +493,17 @@ impl Session {
         self.clock_service = Some(service);
         Ok(())
     }
+    pub fn set_date_conversion_service(
+        &mut self,
+        service: std::sync::Arc<dyn runtime::DateConversionService>,
+    ) -> Result<()> {
+        let service_id = service.service_id();
+        if service_id.is_empty() || service_id.len() > 128 {
+            return Err(command("invalid date-conversion service identity"));
+        }
+        self.date_conversion_service = Some(service);
+        Ok(())
+    }
     pub fn set_intrinsic_context_config(&mut self, context: IntrinsicContextConfig) {
         self.intrinsic_context_config = Some(context);
     }

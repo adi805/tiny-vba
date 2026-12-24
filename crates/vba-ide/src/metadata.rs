@@ -41,6 +41,40 @@ impl Ide {
         Ok(())
     }
 
+    /// Configure an explicit clock provider for future VM sessions; the host
+    /// owns time, the IDE never consults an ambient clock.
+    pub fn configure_clock_service(
+        &mut self,
+        service: std::sync::Arc<dyn vba_runtime::ClockService>,
+    ) -> Result<()> {
+        if self.session.is_some() {
+            return Err(error("reset before changing the clock service"));
+        }
+        let service_id = service.service_id();
+        if service_id.is_empty() || service_id.len() > 128 {
+            return Err(error("invalid clock service identity"));
+        }
+        self.clock_service = Some(service);
+        Ok(())
+    }
+
+    /// Configure an explicit locale/calendar conversion provider for future VM
+    /// sessions; parsing rules stay host-owned.
+    pub fn configure_date_conversion_service(
+        &mut self,
+        service: std::sync::Arc<dyn vba_runtime::DateConversionService>,
+    ) -> Result<()> {
+        if self.session.is_some() {
+            return Err(error("reset before changing the date conversion service"));
+        }
+        let service_id = service.service_id();
+        if service_id.is_empty() || service_id.len() > 128 {
+            return Err(error("invalid date-conversion service identity"));
+        }
+        self.date_conversion_service = Some(service);
+        Ok(())
+    }
+
     pub(crate) fn catalog_owner_matches(&self, item: &crate::ApiMember, declared: &str) -> bool {
         if let Ok(Some(ty)) = self.reference_bindings.object_type(declared) {
             return item

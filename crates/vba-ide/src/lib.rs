@@ -364,6 +364,8 @@ pub struct Ide {
     reference_bindings: vba_foreign::ReferenceSet,
     type_resolver: Option<std::sync::Arc<dyn vba_foreign::ObjectTypeResolver>>,
     string_comparison_service: Option<std::sync::Arc<dyn vba_runtime::StringComparisonService>>,
+    clock_service: Option<std::sync::Arc<dyn vba_runtime::ClockService>>,
+    date_conversion_service: Option<std::sync::Arc<dyn vba_runtime::DateConversionService>>,
     intrinsic_context_config: Option<vba_vm::IntrinsicContextConfig>,
     roots: BTreeMap<String, ObjectRef>,
     requests: Vec<HostRequest>,
@@ -421,6 +423,8 @@ impl Ide {
             reference_bindings: vba_foreign::ReferenceSet::default(),
             type_resolver: None,
             string_comparison_service: None,
+            clock_service: None,
+            date_conversion_service: None,
             intrinsic_context_config: None,
             roots: BTreeMap::new(),
             requests: vec![],
@@ -1039,6 +1043,12 @@ impl Ide {
         ) {
             session.set_string_comparison_service(service, context)?;
         }
+        if let Some(service) = self.clock_service.clone() {
+            session.set_clock_service(service)?;
+        }
+        if let Some(service) = self.date_conversion_service.clone() {
+            session.set_date_conversion_service(service)?;
+        }
         if !self.stale
             && self.session_host == Some(host.identity())
             && let Some(previous) = &self.session
@@ -1382,6 +1392,16 @@ impl Ide {
             ) && let Some(session) = self.session.as_mut()
             {
                 session.set_string_comparison_service(service, context)?;
+            }
+            if let Some(service) = self.clock_service.clone()
+                && let Some(session) = self.session.as_mut()
+            {
+                session.set_clock_service(service)?;
+            }
+            if let Some(service) = self.date_conversion_service.clone()
+                && let Some(session) = self.session.as_mut()
+            {
+                session.set_date_conversion_service(service)?;
             }
             self.session_host = Some(host.identity());
             self.controller = Controller::new();
