@@ -34,13 +34,20 @@ impl DateConversionService for FixedDateConversion {
     fn service_id(&self) -> &str {
         "test-fixed-date-conversion"
     }
-    fn parse_date(&self, text: &VbaString, locale: &str, calendar: &str) -> RuntimeResult<Option<f64>> {
+    fn parse_date(
+        &self,
+        text: &VbaString,
+        locale: &str,
+        calendar: &str,
+    ) -> RuntimeResult<Option<f64>> {
         let _ = (locale, calendar);
-        Ok(if text.units() == "fixed-date".encode_utf16().collect::<Vec<u16>>() {
-            Some(46023.0)
-        } else {
-            None
-        })
+        Ok(
+            if text.units() == "fixed-date".encode_utf16().collect::<Vec<u16>>() {
+                Some(46023.0)
+            } else {
+                None
+            },
+        )
     }
 }
 #[test]
@@ -52,8 +59,14 @@ fn configured_clock_service_reaches_ide_vm_sessions() -> R {
         "Public Sub Main()\nDebug.Print CLng(Now)\nDebug.Print CLng(Date)\nEnd Sub\n",
     )?;
     let output = run_to_completion(&mut ide)?;
-    assert!(output.iter().any(|s| s == "46024"), "Now output: {output:?}");
-    assert!(output.iter().any(|s| s == "46023"), "Date output: {output:?}");
+    assert!(
+        output.iter().any(|s| s == "46024"),
+        "Now output: {output:?}"
+    );
+    assert!(
+        output.iter().any(|s| s == "46023"),
+        "Date output: {output:?}"
+    );
     Ok(())
 }
 #[test]
@@ -65,7 +78,10 @@ fn configured_date_conversion_service_reaches_ide_vm_sessions() -> R {
         "Public Sub Main()\nDebug.Print CLng(DateValue(\"fixed-date\"))\nEnd Sub\n",
     )?;
     let output = run_to_completion(&mut ide)?;
-    assert!(output.iter().any(|s| s == "46023"), "DateValue output: {output:?}");
+    assert!(
+        output.iter().any(|s| s == "46023"),
+        "DateValue output: {output:?}"
+    );
     Ok(())
 }
 #[test]
@@ -78,6 +94,12 @@ fn clock_service_rejection_keeps_explicit_error() -> R {
     ide.dispatch(Action::Run, &mut NoHost)?;
     tick(&mut ide, &mut NoHost)?;
     assert_eq!(ide.mode(), Mode::Failed, "{:?}", ide.diagnostics);
-    assert!(ide.diagnostics.iter().any(|d| d.message.contains("clock-service-unavailable")), "{:?}", ide.diagnostics);
+    assert!(
+        ide.diagnostics
+            .iter()
+            .any(|d| d.message.contains("clock-service-unavailable")),
+        "{:?}",
+        ide.diagnostics
+    );
     Ok(())
 }
