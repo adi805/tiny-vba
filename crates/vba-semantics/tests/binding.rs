@@ -438,8 +438,18 @@ fn select_case_in_form_source_parses_and_binds() -> Result<(), Box<dyn Error>> {
         ModuleKind::Class,
     )?;
     assert!(src.syntax_valid(), "{:?}", src.diagnostics);
-    let bound = bind(&[src], "aKsI")?;
-    let proc = bound.procedures.first().ok_or("procedure")?;
+    // bind() resolves the entry against Standard modules only; the form class
+    // module rides along so the desugared Select Case can be asserted post-bind.
+    let host = parse(
+        &SourceFile::new(SourceId(11), "Host.bas".into(), "Sub Main()\nEnd Sub".into())?,
+        ModuleKind::Standard,
+    )?;
+    let bound = bind(&[host, src], "Main")?;
+    let proc = bound
+        .procedures
+        .iter()
+        .find(|p| p.signature.name.eq_ignore_ascii_case("Aksi"))
+        .ok_or("procedure")?;
     let StatementKind::If { arms, .. } = &proc.body.first().ok_or("Select")?.kind else {
         return Err("desugared If".into());
     };
@@ -465,7 +475,12 @@ fn do_loop_and_longptr_declare_bind() -> Result<(), Box<dyn Error>> {
     )?;
     assert!(src.syntax_valid(), "{:?}", src.diagnostics);
     let bound = bind(&[src], "rOuTeR")?;
-    let proc = bound.procedures.last().ok_or("procedure")?;
+    // External declares occupy procedure slots too; target Router by name.
+    let proc = bound
+        .procedures
+        .iter()
+        .find(|p| p.signature.name.eq_ignore_ascii_case("Router"))
+        .ok_or("procedure")?;
     assert_eq!(proc.locals.len(), 2);
     let local = proc.locals.first().ok_or("local")?;
     assert_eq!(local.kind, ScalarKind::Long);
