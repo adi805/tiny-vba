@@ -4,12 +4,12 @@
   "date": "2026-12-24",
   "local_status": "NOT_RUN",
   "office_observations": "NOT_RUN",
-  "selection_sha256": "c6b88abf240deb604660e1b20310ac5558d049851b7f8fca3e908a0df183d1b4",
-  "runtime_tree_sha256": "72f914c4ab9fa96371007682ae50a1f055cb70f7ec5e545d6c55a7d76455adcf",
+  "selection_sha256": "fd97b9f4e461adbd2a63e855b4c65caac4cf248fe49a26d8d9700f9cb0903a6b",
+  "runtime_tree_sha256": "4d18681fc48de0530621f2cad85df5996a78dba220e7f3fec048171bc6b184b0",
   "evidence_basis": [
     "authored-contract",
     "inherited-mac-oracle"
   ],
   "gates": [],
-  "notes": "Permissive CFB container read for real Excel vbaProject.bin projects candidate. Historical full local and host receipts remain archived under baseline-2026-11-08. Fresh checks are recorded separately; remote platform results require GitHub Actions."
+  "notes": "Excel zero padding after the dir stream terminator and date conversion service wiring candidate. Historical full local and host receipts remain archived under baseline-2026-11-08. Fresh checks are recorded separately; remote platform results require GitHub Actions."
 }
