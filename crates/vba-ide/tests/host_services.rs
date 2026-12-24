@@ -13,7 +13,7 @@ fn tick(ide: &mut Ide, host: &mut impl Host) -> R {
     }
     Err("execution failed to reach a boundary".into())
 }
-fn run_to_completion(ide: &mut Ide) -> R {
+fn run_to_completion(ide: &mut Ide) -> R<Vec<String>> {
     ide.dispatch(Action::Run, &mut NoHost)?;
     tick(ide, &mut NoHost)?;
     assert_eq!(ide.mode(), Mode::Completed, "{:?}", ide.diagnostics);
