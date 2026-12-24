@@ -385,6 +385,24 @@ fn literal_raw_multiple_chunks_and_overlapping_copy_tokens_decode_exactly() {
     assert_eq!(decompress(&encoded, 20).unwrap(), expected);
 }
 #[test]
+fn a_short_nonfinal_chunk_is_tolerated_like_real_excel_containers() {
+    // [MS-OVBA] 2.4.1.3.6 expects every nonfinal chunk to yield exactly 4096
+    // bytes, but Excel writes short nonfinal chunks (a 3938-byte chunk that
+    // yields 3500 sits in real corpus workbooks) and reference decompressors
+    // open them; the reader follows the corpus, then keeps decoding.
+    let mut encoded = packed(&[0x41; 3500]);
+    encoded.extend(&packed(&[0x42; 195])[1..]);
+    let mut expected = vec![0x41; 3500];
+    expected.extend([0x42; 195]);
+    assert_eq!(decompress(&encoded, expected.len()).unwrap(), expected);
+    // A following truncated chunk is still rejected, not silently dropped.
+    encoded.extend([0]);
+    assert_eq!(
+        decompress(&encoded, expected.len()).unwrap_err().code,
+        "VBA_PROJECT_CORRUPT"
+    );
+}
+#[test]
 fn malformed_compression_and_work_budgets_fail_explicitly() {
     for input in [
         vec![],

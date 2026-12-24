@@ -78,9 +78,10 @@ pub fn decompress(input: &[u8], limit: usize) -> Result<Vec<u8>> {
                 }
             }
         }
-        if r.pos < input.len() && output.len() - start != 4096 {
-            return Err(corrupt("short nonfinal chunk"));
-        }
+        // [MS-OVBA] 2.4.1.3.6 expects a nonfinal chunk to yield exactly 4096
+        // bytes, but Excel writes short nonfinal chunks (a 3938-byte chunk
+        // that yields 3500 sits in every corpus workbook) and reference
+        // decompressors open them; the reader follows the corpus.
     }
     Ok(output)
 }
