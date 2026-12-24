@@ -441,7 +441,11 @@ fn select_case_in_form_source_parses_and_binds() -> Result<(), Box<dyn Error>> {
     // bind() resolves the entry against Standard modules only; the form class
     // module rides along so the desugared Select Case can be asserted post-bind.
     let host = parse(
-        &SourceFile::new(SourceId(11), "Host.bas".into(), "Sub Main()\nEnd Sub".into())?,
+        &SourceFile::new(
+            SourceId(11),
+            "Host.bas".into(),
+            "Sub Main()\nEnd Sub".into(),
+        )?,
         ModuleKind::Standard,
     )?;
     let bound = bind(&[host, src], "Main")?;
