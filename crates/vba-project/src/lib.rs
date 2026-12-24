@@ -156,13 +156,32 @@ pub fn decode(bytes: &[u8], limits: &Limits) -> Result<Project> {
     if !bytes.len().is_multiple_of(sector_size) {
         return Err(corrupt("partial CFB sector"));
     }
+    // Permissive CFB parsing skips the header count checks, so counts the file cannot hold
+    // would pass unread; reject them before parsing.
+    let sectors = (bytes.len() / sector_size) as u64;
+    for (offset, label) in [(44, "FAT"), (64, "mini FAT"), (72, "DIFAT")] {
+        let count = bytes
+            .get(offset..offset + 4)
+            .and_then(|b| <[u8; 4]>::try_from(b).ok())
+            .map(u32::from_le_bytes)
+            .ok_or_else(|| corrupt("truncated CFB header"))?;
+        if u64::from(count) > sectors {
+            return Err(corrupt(&format!(
+                "CFB {label} sector count exceeds the file"
+            )));
+        }
+    }
     let reader = Metered {
         inner: Cursor::new(bytes),
         reads: bytes.len().saturating_mul(16),
         operations: 2_000_000,
     };
-    let mut file = cfb::CompoundFile::open_strict(reader).map_err(container_error)?;
-    // Strict CFB validation checks tree/sector cycles. Bound iteration before collecting paths.
+    // Real Excel project containers are not spec-conformant: the root entry is often named
+    // "VBAProject" rather than "Root Entry", and storages carry END_OF_CHAIN in their start
+    // sector. Permissive parsing still rejects directory loops and invalid sectors; the
+    // `Limits` and the metered reader bound every read.
+    let mut file = cfb::CompoundFile::open(reader).map_err(container_error)?;
+    // Bound the walk over the CFB tree before collecting paths.
     let mut count = 0;
     for entry in file.walk() {
         count += 1;

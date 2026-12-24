@@ -55,7 +55,7 @@ pub fn encode_updated_project_designed(
         }
     }
     let mut file =
-        cfb::CompoundFile::open_strict(Cursor::new(original.to_vec())).map_err(container_error)?;
+        cfb::CompoundFile::open(Cursor::new(original.to_vec())).map_err(container_error)?;
     let packed = crate::read_stream(&mut file, "/VBA/dir", limits.stream_bytes)?;
     let mut directory = crate::decompress(&packed, limits.directory_bytes)?;
     let (_, _, descriptions) = crate::directory::parse(&directory, limits)?;

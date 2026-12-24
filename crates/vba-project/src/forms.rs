@@ -275,7 +275,7 @@ pub(crate) fn open_resource<'a>(
         reads: bytes.len().saturating_mul(16),
         operations: 200_000,
     };
-    let file = cfb::CompoundFile::open_strict(reader).map_err(container_error)?;
+    let file = cfb::CompoundFile::open(reader).map_err(container_error)?;
     let mut count = 0;
     for e in file.walk() {
         count += 1;
