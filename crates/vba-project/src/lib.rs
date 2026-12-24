@@ -161,8 +161,12 @@ pub fn decode(bytes: &[u8], limits: &Limits) -> Result<Project> {
         reads: bytes.len().saturating_mul(16),
         operations: 2_000_000,
     };
-    let mut file = cfb::CompoundFile::open_strict(reader).map_err(container_error)?;
-    // Strict CFB validation checks tree/sector cycles. Bound iteration before collecting paths.
+    // Real Excel project containers are not spec-conformant: the root entry is often named
+    // "VBAProject" rather than "Root Entry", and storages carry END_OF_CHAIN in their start
+    // sector. Permissive parsing still rejects directory loops and invalid sectors; the
+    // `Limits` and the metered reader bound every read.
+    let mut file = cfb::CompoundFile::open(reader).map_err(container_error)?;
+    // Bound the walk over the CFB tree before collecting paths.
     let mut count = 0;
     for entry in file.walk() {
         count += 1;

@@ -1,5 +1,6 @@
 #![allow(clippy::unwrap_used, clippy::indexing_slicing)]
 mod support;
+use std::io::Cursor;
 use support::{Fixture, Spec, envelope, fixture, packed, record, replace};
 use vba_diagnostics::SourceId;
 use vba_project::{
@@ -608,4 +609,38 @@ fn a_lone_flag_byte_may_end_a_chunk_that_already_produced_output() {
     assert_eq!(error.message, "empty token sequence");
     let error = decompress(&[1, 0, 0xb0, 0], 4096).unwrap_err();
     assert_eq!(error.message, "empty token sequence");
+}
+
+/// A real Excel project container names its root entry "VBAProject" and leaves
+/// END_OF_CHAIN in a storage's start sector; both violate MS-CFB, and strict parsing
+/// refuses them. The decoder has to read the project anyway.
+#[test]
+fn reads_an_excel_container_whose_root_entry_and_storage_start_sector_violate_the_spec() {
+    let mut bytes = fixture().bytes();
+    let sector = 1usize << usize::from(bytes[30]);
+    let first_dir = u32::from_le_bytes(bytes[0x30..0x34].try_into().unwrap()) as usize;
+    let dir = (first_dir + 1) * sector;
+    let root = &mut bytes[dir..dir + 128];
+    let mut name = [0u8; 64];
+    for (i, unit) in "VBAProject".encode_utf16().enumerate() {
+        name[i * 2..i * 2 + 2].copy_from_slice(&unit.to_le_bytes());
+    }
+    root[..64].copy_from_slice(&name);
+    root[0x40..0x42].copy_from_slice(&22u16.to_le_bytes());
+    let mut patched_storage = false;
+    for entry in bytes[dir..].chunks_mut(128) {
+        let len = usize::from(u16::from_le_bytes([entry[0x40], entry[0x41]])).saturating_sub(2);
+        let units: Vec<u16> = entry[..len.min(64)]
+            .chunks_exact(2)
+            .map(|c| u16::from_le_bytes([c[0], c[1]]))
+            .collect();
+        if entry[0x42] == 1 && String::from_utf16_lossy(&units) == "VBA" {
+            entry[0x74..0x78].copy_from_slice(&0xfffffffeu32.to_le_bytes());
+            patched_storage = true;
+        }
+    }
+    assert!(patched_storage, "the fixture has a VBA storage entry");
+    assert!(cfb::CompoundFile::open_strict(Cursor::new(bytes.clone())).is_err());
+    let project = decode(&bytes, &Limits::default()).unwrap();
+    assert_eq!(project.modules.len(), 3);
 }
