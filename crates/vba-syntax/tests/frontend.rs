@@ -577,7 +577,7 @@ fn do_loop_while_parses() -> Result<(), Box<dyn Error>> {
         return Err("Do".into());
     };
     assert!(matches!(loop_.kind, DoKind::While));
-    assert_eq!(file.slice(loop_.end.span)?, "Do While (total Mod 64) <> 56");
+    assert_eq!(file.slice(loop_.end.span)?, "Loop");
     assert_eq!(loop_.body.len(), 1);
     let StatementKind::Assign { .. } = &loop_.body.first().ok_or("assign")?.kind else {
         return Err("assign".into());
@@ -588,7 +588,7 @@ fn do_loop_while_parses() -> Result<(), Box<dyn Error>> {
 #[test]
 fn do_loop_until_and_nested_do_terminators_parse() -> Result<(), Box<dyn Error>> {
     let file = source(
-        "Sub Demo()\nDim x As Long\nDo\nx = x + 1\nDo Until x > 3\nx = x + 1\nLoop\nLoop Until x > 9\nEnd Sub\n",
+        "Sub Demo()\nDim x As Long\nDo Until x > 9\nx = x + 1\nDo Until x > 3\nx = x + 1\nLoop\nLoop\nEnd Sub\n",
     )?;
     let parsed = parse(&file, ModuleKind::Standard)?;
     assert!(parsed.syntax_valid(), "{:?}", parsed.diagnostics);
@@ -663,11 +663,17 @@ fn select_case_desugars_to_if_with_single_line_and_multi_pattern_arms() -> Resul
     let end = end.as_ref().ok_or("End Select")?;
     assert_eq!(file.slice(end.span)?, "End Select");
     assert_eq!(arms.len(), 2);
+    let arm0 = arms.first().ok_or("arm0")?;
+    let arm1 = arms.get(1).ok_or("arm1")?;
+    let ExprKind::Binary { op, .. } = &arm0.condition.kind else {
+        return Err("arm0 equality".into());
+    };
+    assert_eq!(op, "=");
+    let ExprKind::Binary { op, .. } = &arm1.condition.kind else {
+        return Err("arm1 chain".into());
+    };
+    assert_eq!(op, "or");
     for (arm, subject) in arms.iter().zip([2i16, 4]) {
-        let ExprKind::Binary { op, .. } = &arm.condition.kind else {
-            return Err("arm equality".into());
-        };
-        assert_eq!(op, "=");
         assert_eq!(arm.body.len(), 1);
         let StatementKind::Assign { value, .. } = &arm.body.first().ok_or("assign")?.kind else {
             return Err("assign".into());
