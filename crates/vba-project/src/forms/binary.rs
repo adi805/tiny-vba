@@ -641,7 +641,9 @@ fn control(bytes: &[u8], site: Site) -> Result<Control> {
             } else if refedit {
                 (1 << 18) | (1 << 20)
             } else if combobox {
-                0x0003_7800
+                // MS-OFORMS 2.2.5.2 bit 18 is fShowDropButtonWhen, a real
+                // ComboBox property real Excel persists (mask 0x80050141).
+                0x0003_7800 | (1 << 18)
             } else {
                 0
             };
@@ -759,6 +761,9 @@ fn control(bytes: &[u8], site: Site) -> Result<Control> {
             };
             if field(&mut b, m, 17, 1, 0)? != 0 {
                 return Err(unsupported("ListBox list style"));
+            }
+            if combobox && field(&mut b, m, 18, 1, 0)? > 2 {
+                return Err(unsupported("ComboBox ShowDropButtonWhen"));
             }
             let multi_select = if listbox {
                 field(&mut b, m, 21, 1, 0)? as u8

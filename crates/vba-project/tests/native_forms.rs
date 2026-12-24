@@ -458,6 +458,21 @@ fn native_combo_styles_matching_and_columns_are_decoded_without_activation() {
 }
 
 #[test]
+fn editable_combo_persists_show_drop_button_when_like_real_excel() {
+    // Real Excel writes an editable ComboBox with MorphDataPropMask bit 18
+    // (fShowDropButtonWhen) set; the decoder must accept and consume it.
+    let bytes = fixture::combo_show_drop_button_when(2);
+    let form = decode(&bytes).unwrap();
+    let c = &form.design.controls[3];
+    assert_eq!(c.kind, forms::Kind::ComboBox);
+    let combo = c.combo.as_ref().unwrap();
+    assert_eq!(combo.match_entry, 1);
+    assert_eq!(combo.style, 0);
+    assert_eq!(combo.list_rows, 8);
+    assert!(decode(&fixture::combo_show_drop_button_when(9)).is_err());
+}
+
+#[test]
 fn native_site_and_frame_metadata_decode_without_changing_original_resources() {
     let resource = fixture::metadata_companion();
     let export = String::from_utf8(fixture::export()).unwrap().replace(
