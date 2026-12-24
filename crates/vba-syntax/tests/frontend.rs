@@ -597,7 +597,7 @@ fn do_loop_until_and_nested_do_terminators_parse() -> Result<(), Box<dyn Error>>
         return Err("outer Do".into());
     };
     assert!(matches!(outer.kind, DoKind::Until));
-    let StatementKind::Do(inner) = &outer.body.iter().nth(1).ok_or("inner Do")?.kind else {
+    let StatementKind::Do(inner) = &outer.body.get(1).ok_or("inner Do")?.kind else {
         return Err("inner Do".into());
     };
     assert!(matches!(inner.kind, DoKind::Until));
