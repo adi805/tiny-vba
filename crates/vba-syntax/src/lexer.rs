@@ -194,22 +194,27 @@ impl Scanner<'_> {
                 self.satisfied_branches.push(active);
                 self.skipping = !active;
             }
-            "elseif" => match self.satisfied_branches.last_mut() {
-                Some(done) if *done => self.skipping = true,
-                Some(done) => {
-                    let (active, known) = condition("elseif", &line);
-                    if !known {
-                        self.error(
-                            "VBA0001",
-                            "UNSUPPORTED: conditional compilation expression",
-                            self.pos,
-                        );
+            "elseif" => {
+                let done = self.satisfied_branches.last().copied();
+                match done {
+                    Some(true) => self.skipping = true,
+                    Some(false) => {
+                        let (active, known) = condition("elseif", &line);
+                        if !known {
+                            self.error(
+                                "VBA0001",
+                                "UNSUPPORTED: conditional compilation expression",
+                                self.pos,
+                            );
+                        }
+                        if let Some(slot) = self.satisfied_branches.last_mut() {
+                            *slot = active;
+                        }
+                        self.skipping = !active;
                     }
-                    *done = active;
-                    self.skipping = !active;
+                    None => self.error("VBA0001", "UNSUPPORTED: #ElseIf outside #If", self.pos),
                 }
-                None => self.error("VBA0001", "UNSUPPORTED: #ElseIf outside #If", self.pos),
-            },
+            }
             "else" => match self.satisfied_branches.last_mut() {
                 Some(done) if *done => self.skipping = true,
                 Some(done) => {

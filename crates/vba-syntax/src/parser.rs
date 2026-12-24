@@ -1159,7 +1159,7 @@ impl Parser<'_> {
             if !otherwise.is_empty() {
                 return Err(self.error("Case arm after Case Else"));
             }
-            let mut condition = None;
+            let mut condition: Option<Expr> = None;
             loop {
                 let pattern = self.expr(0)?;
                 let end_span = pattern.span.end();
