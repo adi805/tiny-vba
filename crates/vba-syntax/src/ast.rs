@@ -78,8 +78,17 @@ pub struct Procedure {
     pub parameters: Vec<Parameter>,
     pub result_type: Option<Name>,
     pub body: Vec<Statement>,
+    /// Set for module-level `Declare` procedures: M1 compiles them as no-op
+    /// bodies returning the type default; external libraries are not loaded.
+    pub external: Option<ExternalDeclare>,
     pub span: Span,
     pub end: StatementSite,
+}
+#[derive(Clone, Debug)]
+pub struct ExternalDeclare {
+    pub ptr_safe: bool,
+    pub lib: String,
+    pub alias: Option<String>,
 }
 #[derive(Clone, Debug)]
 pub struct Parameter {
@@ -167,6 +176,7 @@ pub enum StatementKind {
     },
     ForEach(Box<ForEachLoop>),
     For(Box<ForLoop>),
+    Do(Box<DoLoop>),
     Exit(ExitKind),
     Stop,
     Randomize(Option<Expr>),
@@ -236,6 +246,20 @@ pub struct ForEachLoop {
     pub body: Vec<Statement>,
     pub next: StatementSite,
     pub next_counter: Option<Name>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DoKind {
+    While,
+    Until,
+}
+
+#[derive(Clone, Debug)]
+pub struct DoLoop {
+    pub condition: Expr,
+    pub body: Vec<Statement>,
+    pub kind: DoKind,
+    pub end: StatementSite,
 }
 
 #[derive(Clone, Debug)]

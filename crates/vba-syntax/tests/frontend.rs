@@ -1,6 +1,7 @@
 use std::{error::Error, fs, path::Path};
 use vba_diagnostics::{SourceFile, SourceId};
-use vba_syntax::{ExprKind, ModuleKind, StatementKind, TokenKind, lex, parse};
+use vba_values::Value;
+use vba_syntax::{DoKind, ExprKind, ModuleKind, StatementKind, TokenKind, lex, parse};
 
 fn source(text: &str) -> Result<SourceFile, vba_diagnostics::Diagnostic> {
     SourceFile::new(SourceId(41), "test.bas".into(), text.into())
@@ -560,6 +561,132 @@ fn nested_with_bodies_and_call_shaped_leading_dots_parse() -> Result<(), Box<dyn
 #[test]
 fn unterminated_with_records_a_diagnostic() -> Result<(), Box<dyn Error>> {
     let file = source("Sub Demo()\nWith Worksheets(1)\n.Cells(1, 1).Value = 7\nEnd Sub\n")?;
+    let parsed = parse(&file, ModuleKind::Standard)?;
+    assert!(!parsed.syntax_valid());
+    Ok(())
+}
+
+#[test]
+fn do_loop_while_parses() -> Result<(), Box<dyn Error>> {
+    let file = source(
+        "Sub Spin(seed As Long)\nDim total As Long\nDo While (total Mod 64) <> 56\ntotal = total + seed\nLoop\nEnd Sub\n",
+    )?;
+    let parsed = parse(&file, ModuleKind::Standard)?;
+    assert!(parsed.syntax_valid(), "{:?}", parsed.diagnostics);
+    let procedure = parsed.module.procedures.first().ok_or("procedure")?;
+    let StatementKind::Do(loop_) = &procedure.body.last().ok_or("Do")?.kind else {
+        return Err("Do".into());
+    };
+    assert!(matches!(loop_.kind, DoKind::While));
+    assert_eq!(file.slice(loop_.end.span)?, "Do While (total Mod 64) <> 56");
+    assert_eq!(loop_.body.len(), 1);
+    let StatementKind::Assign { .. } = &loop_.body.first().ok_or("assign")?.kind else {
+        return Err("assign".into());
+    };
+    Ok(())
+}
+
+#[test]
+fn do_loop_until_and_nested_do_terminators_parse() -> Result<(), Box<dyn Error>> {
+    let file = source(
+        "Sub Demo()\nDim x As Long\nDo\nx = x + 1\nDo Until x > 3\nx = x + 1\nLoop\nLoop Until x > 9\nEnd Sub\n",
+    )?;
+    let parsed = parse(&file, ModuleKind::Standard)?;
+    assert!(parsed.syntax_valid(), "{:?}", parsed.diagnostics);
+    let procedure = parsed.module.procedures.first().ok_or("procedure")?;
+    let StatementKind::Do(outer) = &procedure.body.last().ok_or("Do")?.kind else {
+        return Err("outer Do".into());
+    };
+    assert!(matches!(outer.kind, DoKind::Until));
+    let StatementKind::Do(inner) = &outer.body.iter().nth(1).ok_or("inner Do")?.kind else {
+        return Err("inner Do".into());
+    };
+    assert!(matches!(inner.kind, DoKind::Until));
+    assert_eq!(inner.body.len(), 1);
+    Ok(())
+}
+
+#[test]
+fn bare_do_without_condition_or_loop_is_fail_closed() -> Result<(), Box<dyn Error>> {
+    let file = source("Sub Demo()\nx = 1\nDo\nEnd Sub\n")?;
+    let parsed = parse(&file, ModuleKind::Standard)?;
+    assert!(!parsed.syntax_valid());
+    let file = source("Sub Demo()\nDo\nx = 1\nEnd Sub\n")?;
+    let parsed = parse(&file, ModuleKind::Standard)?;
+    assert!(!parsed.syntax_valid());
+    Ok(())
+}
+
+#[test]
+fn conditional_compilation_vba7_keeps_ptrsafe_declares() -> Result<(), Box<dyn Error>> {
+    let file = source(
+        "#If VBA7 Then\nPrivate Declare PtrSafe Sub Sleep Lib \"kernel32\" (ByVal ms As Long)\n#Else\nPrivate Declare Sub Sleep Lib \"kernel32\" (ByVal ms As Long)\n#End If\nSub Demo()\nEnd Sub\n",
+    )?;
+    let parsed = parse(&file, ModuleKind::Standard)?;
+    assert!(parsed.syntax_valid(), "{:?}", parsed.diagnostics);
+    assert!(
+        parsed
+            .module
+            .procedures
+            .iter()
+            .any(|p| p.name.spelling.eq_ignore_ascii_case("Sleep"))
+    );
+    Ok(())
+}
+
+#[test]
+fn conditional_compilation_unknown_branch_is_fail_closed() -> Result<(), Box<dyn Error>> {
+    let file = source(
+        "#If MadeUpToken Then\nDim x As Long\n#End If\nSub Demo()\nEnd Sub\n",
+    )?;
+    let parsed = parse(&file, ModuleKind::Standard)?;
+    assert!(!parsed.syntax_valid());
+    assert!(parsed.diagnostics.iter().any(|d| d.code == "VBA0001"));
+    Ok(())
+}
+
+#[test]
+fn select_case_desugars_to_if_with_single_line_and_multi_pattern_arms()
+-> Result<(), Box<dyn Error>> {
+    let file = source(
+        "Sub Pick(code As Long)\nSelect Case code\nCase 1: code = 2\nCase 2, 3\ncode = 4\nCase Else\ncode = 0\nEnd Select\nEnd Sub\n",
+    )?;
+    let parsed = parse(&file, ModuleKind::Standard)?;
+    assert!(parsed.syntax_valid(), "{:?}", parsed.diagnostics);
+    let procedure = parsed.module.procedures.first().ok_or("procedure")?;
+    let StatementKind::If {
+        arms,
+        otherwise,
+        end,
+    } = &procedure.body.first().ok_or("Select")?.kind
+    else {
+        return Err("desugared If".into());
+    };
+    assert_eq!(file.slice(end.span)?, "End Select");
+    assert_eq!(arms.len(), 2);
+    for (arm, subject) in arms.iter().zip([2i16, 4]) {
+        let ExprKind::Binary { op, .. } = &arm.condition.kind else {
+            return Err("arm equality".into());
+        };
+        assert_eq!(op, "=");
+        assert_eq!(arm.body.len(), 1);
+        let StatementKind::Assign { value, .. } = &arm.body.first().ok_or("assign")?.kind else {
+            return Err("assign".into());
+        };
+        assert!(
+            matches!(&value.kind, ExprKind::Constant(Value::Integer(n)) if *n == subject),
+            "arm body value"
+        );
+    }
+    assert!(otherwise.is_some());
+    Ok(())
+}
+
+#[test]
+fn select_case_after_case_else_is_fail_closed() -> Result<(), Box<dyn Error>> {
+    let file = source(
+        "Sub Pick(code As Long)\nSelect Case code\nCase Else\ncode = 0\nCase 1\ncode = 2\nEnd Select\nEnd Sub\n",
+    )?;
     let parsed = parse(&file, ModuleKind::Standard)?;
     assert!(!parsed.syntax_valid());
     Ok(())

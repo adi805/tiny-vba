@@ -377,6 +377,11 @@ impl Parser<'_> {
             module.procedures.push(procedure);
             return Ok(());
         }
+        if self.at("Declare") {
+            let procedure = self.external_declare(visibility, declaration_start)?;
+            module.procedures.push(procedure);
+            return Ok(());
+        }
         if self.at("Dim") || self.at("Const") {
             let constant = self.eat("Const");
             if !constant {
@@ -388,12 +393,7 @@ impl Parser<'_> {
             return Ok(());
         }
         if visibility != Visibility::Default {
-            if self.at("Declare")
-                || self.at("Property")
-                || self.at("Event")
-                || self.at("Type")
-                || self.at("Enum")
-            {
+            if self.at("Property") || self.at("Event") || self.at("Type") || self.at("Enum") {
                 return Err(self.unsupported("declaration kind"));
             }
             let declarations = self.declarations(visibility, false)?;
@@ -577,47 +577,7 @@ impl Parser<'_> {
         if !parenthesized && !event {
             return Err(self.error("expected ("));
         }
-        let mut parameters = Vec::new();
-        if parenthesized && !self.at(")") {
-            loop {
-                let start = self.token().span;
-                let optional = self.eat("Optional");
-                let by_val = self.eat("ByVal");
-                let explicit_by_ref = !by_val && self.eat("ByRef");
-                let param_array = self.eat("ParamArray");
-                let name = self.name()?;
-                let array = self.eat("(");
-                if array {
-                    self.require(")")?;
-                }
-                let ty = self.ty()?;
-                let default = if self.eat("=") {
-                    if !optional {
-                        return Err(self.error("default requires Optional"));
-                    }
-                    Some(self.expr(0)?)
-                } else {
-                    None
-                };
-                parameters.push(Parameter {
-                    explicit_by_ref,
-                    array,
-                    param_array,
-                    name,
-                    by_val,
-                    optional,
-                    ty,
-                    default,
-                    span: self.span(start)?,
-                });
-                if !self.eat(",") {
-                    break;
-                }
-            }
-        }
-        if parenthesized {
-            self.require(")")?;
-        }
+        let parameters = self.parameter_list(parenthesized)?;
         let result_type = if kind == ProcedureKind::Function {
             self.ty()?
         } else {
@@ -636,6 +596,7 @@ impl Parser<'_> {
                 parameters,
                 result_type,
                 body: Vec::new(),
+                external: None,
                 span,
                 end,
             });
@@ -678,6 +639,7 @@ impl Parser<'_> {
             parameters,
             result_type,
             body,
+            external: None,
             span,
             end,
         })
@@ -689,7 +651,7 @@ impl Parser<'_> {
         let mut body = Vec::new();
         self.separators();
         while self.token().kind != TokenKind::Eof
-            && !["End", "Else", "ElseIf", "Next"].iter().any(|s| self.at(s))
+            && !["End", "Else", "ElseIf", "Next", "Case", "Loop"].iter().any(|s| self.at(s))
             && self.diagnostics.len() < MAX_DIAGNOSTICS
         {
             let before = self.pos;
@@ -812,6 +774,10 @@ impl Parser<'_> {
             return self.with_statement(start, site);
         } else if self.eat("For") {
             return self.for_statement(start, site);
+        } else if self.eat("Do") {
+            return self.do_statement(start, site);
+        } else if self.eat("Select") {
+            return self.select_statement(start, site);
         } else if self.at("Load") || self.at("Unload") {
             let unload = self.eat("Unload");
             if !unload {
@@ -1077,6 +1043,217 @@ impl Parser<'_> {
                 next,
                 next_counter,
             })),
+        })
+    }
+    /// Shared parameter list for procedures and external declares.
+    fn parameter_list(&mut self, parenthesized: bool) -> PResult<Vec<Parameter>> {
+        let mut parameters = Vec::new();
+        if parenthesized && !self.at(")") {
+            loop {
+                let start = self.token().span;
+                let optional = self.eat("Optional");
+                let by_val = self.eat("ByVal");
+                let explicit_by_ref = !by_val && self.eat("ByRef");
+                let param_array = self.eat("ParamArray");
+                let name = self.name()?;
+                let array = self.eat("(");
+                if array {
+                    self.require(")")?;
+                }
+                let ty = self.ty()?;
+                let default = if self.eat("=") {
+                    if !optional {
+                        return Err(self.error("default requires Optional"));
+                    }
+                    Some(self.expr(0)?)
+                } else {
+                    None
+                };
+                parameters.push(Parameter {
+                    explicit_by_ref,
+                    array,
+                    param_array,
+                    name,
+                    by_val,
+                    optional,
+                    ty,
+                    default,
+                    span: self.span(start)?,
+                });
+                if !self.eat(",") {
+                    break;
+                }
+            }
+        }
+        if parenthesized {
+            self.require(")")?;
+        }
+        Ok(parameters)
+    }
+    /// Pre-test `Do While cond ... Loop` / `Do Until cond ... Loop`. Bare `Do`
+    /// and post-test `Loop While/Until` forms fail closed in M1.
+    fn do_statement(&mut self, start: Span, site: StatementSite) -> PResult<Statement> {
+        let kind = if self.eat("While") {
+            DoKind::While
+        } else if self.eat("Until") {
+            DoKind::Until
+        } else {
+            return Err(self.unsupported("bare Do or post-test Do loop"));
+        };
+        let condition = self.expr(0)?;
+        self.boundary()?;
+        let body = self.block()?;
+        let loop_start = self.require("Loop")?.span;
+        if !self.end() && !self.at(":") && !self.at("Else") {
+            return Err(self.unsupported("post-test Do loop continuation"));
+        }
+        let end = self.site(self.span(loop_start)?)?;
+        Ok(Statement {
+            site: StatementSite {
+                span: self.span(start)?,
+                ..site
+            },
+            kind: StatementKind::Do(Box::new(DoLoop {
+                condition,
+                body,
+                kind,
+                end,
+            })),
+        })
+    }
+    /// `Select Case` desugars into equality If arms: every `Case a, b` body is
+    /// guarded by `subject = a Or subject = b`. VBA evaluates the subject once;
+    /// M1 documents that this desugar re-evaluates it per pattern, so subjects
+    /// in reviewed corpus are pure. `Case x To y` / `Case Is <op> x` fail closed.
+    fn select_statement(&mut self, start: Span, site: StatementSite) -> PResult<Statement> {
+        self.require("Case")?;
+        let subject = self.expr(0)?;
+        self.boundary()?;
+        let mut arms = Vec::new();
+        let mut otherwise = Vec::new();
+        loop {
+            if self.at("End") {
+                let end_start = self.bump().span;
+                self.require("Select")?;
+                let end = self.site(self.span(end_start)?)?;
+                let span = self.span(start)?;
+                self.boundary()?;
+                return Ok(Statement {
+                    site: StatementSite {
+                        span,
+                        ..site
+                    },
+                    kind: StatementKind::If {
+                        arms,
+                        otherwise,
+                        single_line: false,
+                        end: Some(end),
+                    },
+                });
+            }
+            let case_start = self.require("Case")?.span;
+            if self.eat("Else") {
+                otherwise = self.block()?;
+                continue;
+            }
+            if !otherwise.is_empty() {
+                return Err(self.error("Case arm after Case Else"));
+            }
+            let mut condition = None;
+            loop {
+                let pattern = self.expr(0)?;
+                let end_span = pattern.span.end();
+                let equality = self.expression(
+                    self.source.span(subject.span.start(), end_span)?,
+                    ExprKind::Binary {
+                        op: "=".into(),
+                        left: Box::new(subject.clone()),
+                        right: Box::new(pattern),
+                    },
+                )?;
+                condition = Some(match condition {
+                    Some(previous) => self.expression(
+                        self.source.span(previous.span.start(), end_span)?,
+                        ExprKind::Binary {
+                            op: "or".into(),
+                            left: Box::new(previous),
+                            right: Box::new(equality),
+                        },
+                    )?,
+                    None => equality,
+                });
+                if !self.eat(",") {
+                    break;
+                }
+            }
+            let mut body = Vec::new();
+            if self.at(":") {
+                self.separators();
+                body.push(self.statement()?);
+            }
+            body.extend(self.block()?);
+            arms.push(IfArm {
+                site: self.site(self.span(case_start)?)?,
+                condition: condition.ok_or_else(|| self.error("expected Case pattern"))?,
+                body,
+            });
+        }
+    }
+    /// Module-level `[Private] Declare [PtrSafe] {Function|Sub} name Lib "..."
+    /// [Alias "..."] [(params)] [As type]`. M1 never loads external libraries:
+    /// the procedure is recorded and compiles as a no-op body returning the
+    /// type default, which corpus code already handles (`If h = 0 Then`).
+    fn external_declare(
+        &mut self,
+        visibility: Visibility,
+        declaration_start: Span,
+    ) -> PResult<Procedure> {
+        self.require("Declare")?;
+        let ptr_safe = self.eat("PtrSafe");
+        let token = self.bump();
+        let kind = if token.text(self.source)?.eq_ignore_ascii_case("Function") {
+            ProcedureKind::Function
+        } else {
+            ProcedureKind::Sub
+        };
+        let name = self.name()?;
+        self.require("Lib")?;
+        let lib = match self.expr(0)?.kind {
+            ExprKind::String(value) => value,
+            _ => return Err(self.error("expected library string")),
+        };
+        let alias = if self.eat("Alias") {
+            match self.expr(0)?.kind {
+                ExprKind::String(value) => Some(value),
+                _ => return Err(self.error("expected alias string")),
+            }
+        } else {
+            None
+        };
+        let parenthesized = self.eat("(");
+        let parameters = self.parameter_list(parenthesized)?;
+        let result_type = if kind == ProcedureKind::Function {
+            self.ty()?
+        } else {
+            None
+        };
+        let end = self.site(self.span(declaration_start)?)?;
+        Ok(Procedure {
+            event: false,
+            property: None,
+            name,
+            kind,
+            visibility,
+            parameters,
+            result_type,
+            body: Vec::new(),
+            external: Some(ExternalDeclare {
+                ptr_safe,
+                lib,
+                alias,
+            }),
+            span: self.span(declaration_start)?,
+            end,
         })
     }
     fn expr(&mut self, min: u8) -> PResult<Expr> {

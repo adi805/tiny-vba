@@ -253,6 +253,12 @@ pub enum StatementKind {
         body: Vec<Statement>,
         next: ast::StatementSite,
     },
+    Do {
+        condition: Expr,
+        body: Vec<Statement>,
+        kind: ast::DoKind,
+        end: ast::StatementSite,
+    },
     Exit(ast::ExitKind),
     Stop,
 }
@@ -286,6 +292,11 @@ fn kind(
     let Some(ty) = ty else {
         return Ok(ScalarKind::Variant);
     };
+    if ty.spelling.eq_ignore_ascii_case("LongPtr") {
+        // 64-bit Office pointer width; M1 stores it as Long. Handles in reviewed
+        // corpus are only compared against 0 and passed to external declares.
+        return Ok(ScalarKind::Long);
+    }
     if let Some(kind) = ScalarKind::ALL
         .into_iter()
         .find(|k| format!("{k:?}").eq_ignore_ascii_case(&ty.spelling))
@@ -4078,6 +4089,18 @@ impl Binder<'_> {
                     step: Box::new(step),
                     body: body?,
                     next: loop_.next,
+                }
+            }
+            ast::StatementKind::Do(loop_) => {
+                let condition = self.value_expr(&loop_.condition)?;
+                self.loop_depth += 1;
+                let body = self.block(&loop_.body);
+                self.loop_depth -= 1;
+                StatementKind::Do {
+                    condition,
+                    body: body?,
+                    kind: loop_.kind,
+                    end: loop_.end,
                 }
             }
             ast::StatementKind::Exit(exit) => {

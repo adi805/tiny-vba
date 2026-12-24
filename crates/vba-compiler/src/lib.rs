@@ -674,6 +674,10 @@ impl Builder<'_> {
                     self.record(body)?;
                     self.statement(*next)?;
                 }
+                bound::StatementKind::Do { body, end, .. } => {
+                    self.record(body)?;
+                    self.statement(*end)?;
+                }
                 _ => (),
             }
         }
@@ -1628,6 +1632,35 @@ impl Builder<'_> {
                 self.emit(init, ir::Instruction::WriteRef(ir::AssignmentKind::Value))?;
                 self.jump(init, first_test)?;
                 Ok(init)
+            }
+            bound::StatementKind::Do {
+                condition,
+                body,
+                kind,
+                end: loop_end,
+            } => {
+                // Pre-test Do: one test block evaluates the condition, the body
+                // falls through back to it. While keeps the body on `if_true`;
+                // Until inverts. Resume targets the loop exit like For.
+                let test = self.block(*loop_end, ir::SiteRole::LoopTest, true)?;
+                self.expr(test, condition)?;
+                let body_block = self.sequence(body, test, loop_exit, exit)?;
+                let (if_true, if_false) = match kind {
+                    ast::DoKind::While => (body_block, next),
+                    ast::DoKind::Until => (next, body_block),
+                };
+                self.emit(
+                    test,
+                    ir::Instruction::Branch {
+                        if_true: ir::Pc(idx(if_true)?),
+                        if_false: ir::Pc(idx(if_false)?),
+                    },
+                )?;
+                self.blocks
+                    .get_mut(test)
+                    .ok_or_else(|| error("Do resume block"))?
+                    .resume = Some(next);
+                Ok(test)
             }
             _ => {
                 let block = self.block(

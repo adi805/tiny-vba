@@ -425,3 +425,53 @@ fn msgbox_and_doevents_bind_as_call_statements_after_project_declarations()
     assert_eq!(error.message, "intrinsic argument count");
     Ok(())
 }
+
+#[test]
+fn select_case_in_form_source_parses_and_binds() -> Result<(), Box<dyn Error>> {
+    let src = parse(
+        &SourceFile::new(
+            SourceId(9),
+            "frmAksi.frm".into(),
+            "Sub Aksi(code As Long)\nSelect Case code\nCase 1: code = 2\nCase 2, 3\ncode = 4\nCase Else\ncode = 0\nEnd Select\nEnd Sub"
+                .into(),
+        )?,
+        ModuleKind::Class,
+    )?;
+    assert!(src.syntax_valid(), "{:?}", src.diagnostics);
+    let bound = bind(&[src], "aKsI")?;
+    let proc = bound.procedures.first().ok_or("procedure")?;
+    let StatementKind::If { arms, .. } = &proc.body.first().ok_or("Select")?.kind else {
+        return Err("desugared If".into());
+    };
+    assert_eq!(arms.len(), 2);
+    assert!(
+        matches!(
+            &arms[0].condition.kind,
+            ExprKind::Binary { op, .. } if op == "="
+        )
+    );
+    Ok(())
+}
+
+#[test]
+fn do_loop_and_longptr_declare_bind() -> Result<(), Box<dyn Error>> {
+    let src = parse(
+        &SourceFile::new(
+            SourceId(10),
+            "modRouter.bas".into(),
+            "#If VBA7 Then\nPrivate Declare PtrSafe Function FindWindow Lib \"user32\" Alias \"FindWindowA\" (ByVal cls As String, ByVal title As String) As LongPtr\n#End If\nSub Router()\nDim h As LongPtr\nDim total As Long\nDo While (total Mod 64) <> 56\ntotal = total + 1\nLoop\nh = 0\nIf h = 0 Then Exit Sub\nEnd Sub"
+                .into(),
+        )?,
+        ModuleKind::Standard,
+    )?;
+    assert!(src.syntax_valid(), "{:?}", src.diagnostics);
+    let bound = bind(&[src], "rOuTeR")?;
+    let proc = bound.procedures.last().ok_or("procedure")?;
+    assert_eq!(proc.locals.len(), 2);
+    assert_eq!(proc.locals[0].kind, ScalarKind::Long);
+    let StatementKind::Do { kind, .. } = &proc.body.first().ok_or("Do")?.kind else {
+        return Err("Do".into());
+    };
+    assert!(matches!(kind, vba_syntax::DoKind::While));
+    Ok(())
+}

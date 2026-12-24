@@ -42,6 +42,8 @@ pub fn lex(source: &SourceFile) -> Lexed {
         tokens: Vec::new(),
         diagnostics: Vec::new(),
         logical_has_code: false,
+        satisfied_branches: Vec::new(),
+        skipping: false,
     };
     scanner.scan();
     Lexed {
@@ -55,6 +57,11 @@ struct Scanner<'a> {
     tokens: Vec<Token>,
     diagnostics: Vec<Diagnostic>,
     logical_has_code: bool,
+    /// Conditional compilation (MS-DOC 2.4.2): per-#If branch-satisfied stack.
+    /// GridCraft targets modern Office, so `VBA7` and `WIN64` evaluate true.
+    satisfied_branches: Vec<bool>,
+    /// True while the scanner discards source inside an inactive branch.
+    skipping: bool,
 }
 impl Scanner<'_> {
     fn remaining(&self) -> &str {
@@ -107,6 +114,117 @@ impl Scanner<'_> {
             self.bump();
         }
     }
+    /// True when no significant token precedes the cursor on the current line,
+    /// so a `#` here can only start a conditional-compilation directive.
+    fn at_line_start(&self) -> bool {
+        self.tokens
+            .iter()
+            .rev()
+            .find(|t| !t.is_trivia())
+            .is_none_or(|t| t.kind == TokenKind::Newline)
+    }
+    /// Consume one conditional-compilation directive line and update the
+    /// branch stack. Only `#If`, `#ElseIf`, `#Else` and `#End If` are known;
+    /// anything else fails closed with VBA0001.
+    fn conditional_directive(&mut self) {
+        let line: String = self
+            .remaining()
+            .chars()
+            .take_while(|c| *c != '\n')
+            .collect();
+        while let Some(ch) = self.peek() {
+            self.bump();
+            if ch == '\n' {
+                break;
+            }
+        }
+        let mut words = line.split_whitespace();
+        let first = words.next().unwrap_or_default().to_ascii_lowercase();
+        if first == "end" {
+            // `#End If` pops the innermost #If.
+            let _ = self.satisfied_branches.pop();
+            self.skipping = !self.satisfied_branches.last().copied().unwrap_or(true);
+            return;
+        }
+        let condition = |directive: &str, rest: &str| -> (bool, bool) {
+            // Bounded M1 grammar: `[Not] name` joined by `And`/`Or`; `Then` is
+            // optional tail. VBA7/WIN64/WIN32 are true on the modern-Office
+            // target; VBA6/Win16/Mac are false. Unknown names fail closed.
+            let head = rest
+                .trim()
+                .strip_suffix("then")
+                .unwrap_or(rest.trim())
+                .trim();
+            let head = head.strip_prefix(directive).unwrap_or("").trim();
+            let mut any_term_true = false;
+            let mut known = !head.is_empty();
+            for term in head.split(" or ") {
+                let mut term_true = true;
+                for factor in term.split(" and ") {
+                    let factor = factor.trim();
+                    let (negated, name) = match factor.split_once(' ') {
+                        Some((op, rest)) if op.eq_ignore_ascii_case("not") => (true, rest.trim()),
+                        _ => (false, factor),
+                    };
+                    let name = name.to_ascii_lowercase();
+                    let value = match name.as_str() {
+                        "vba7" | "win64" | "win32" => true,
+                        "vba6" | "win16" | "mac" => false,
+                        _ => {
+                            known = false;
+                            false
+                        }
+                    };
+                    term_true &= if negated { !value } else { value };
+                }
+                any_term_true |= term_true;
+            }
+            (any_term_true && known, known)
+        };
+        match first.as_str() {
+            "if" => {
+                let (active, known) = condition("if", &line);
+                if !known {
+                    self.error(
+                        "VBA0001",
+                        "UNSUPPORTED: conditional compilation expression",
+                        self.pos,
+                    );
+                }
+                self.satisfied_branches.push(active);
+                self.skipping = !active;
+            }
+            "elseif" => match self.satisfied_branches.last_mut() {
+                Some(done) if *done => self.skipping = true,
+                Some(done) => {
+                    let (active, known) = condition("elseif", &line);
+                    if !known {
+                        self.error(
+                            "VBA0001",
+                            "UNSUPPORTED: conditional compilation expression",
+                            self.pos,
+                        );
+                    }
+                    *done = active;
+                    self.skipping = !active;
+                }
+                None => self.error("VBA0001", "UNSUPPORTED: #ElseIf outside #If", self.pos),
+            },
+            "else" => match self.satisfied_branches.last_mut() {
+                Some(done) if *done => self.skipping = true,
+                Some(done) => {
+                    *done = true;
+                    self.skipping = false;
+                }
+                None => self.error("VBA0001", "UNSUPPORTED: #Else outside #If", self.pos),
+            },
+            _ => self.error(
+                "VBA0001",
+                "UNSUPPORTED: conditional compilation directive",
+                self.pos,
+            ),
+        }
+    }
     fn scan(&mut self) {
         while let Some(c) = self.peek() {
             if self.tokens.len() >= MAX_TOKENS - 1 {
@@ -114,7 +232,26 @@ impl Scanner<'_> {
                 break;
             }
             let start = self.pos;
+            if self.skipping {
+                if c == '#' && self.at_line_start() {
+                    self.bump();
+                    self.conditional_directive();
+                } else {
+                    // Discard the whole inactive-branch line without emitting tokens.
+                    while let Some(ch) = self.peek() {
+                        self.bump();
+                        if ch == '\n' {
+                            break;
+                        }
+                    }
+                }
+                continue;
+            }
             match c {
+                '#' if self.at_line_start() => {
+                    self.bump();
+                    self.conditional_directive();
+                }
                 ' ' | '\t' => {
                     while matches!(self.peek(), Some(' ' | '\t')) {
                         self.bump();
