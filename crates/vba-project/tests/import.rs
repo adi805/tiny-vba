@@ -403,6 +403,14 @@ fn a_short_nonfinal_chunk_is_tolerated_like_real_excel_containers() {
     );
 }
 #[test]
+fn short_literal_chunks_decompress_across_chunks() {
+    // Two chunks, each a lone FlagByte plus one literal byte. Every chunk
+    // yields output, so none is an empty token sequence; the corpus-tolerant
+    // reader decompresses both instead of rejecting the container.
+    let encoded = [1, 1, 0xb0, 0, b'a', 1, 0xb0, 0, b'b'];
+    assert_eq!(decompress(&encoded, 8192).unwrap(), b"ab".to_vec());
+}
+#[test]
 fn malformed_compression_and_work_budgets_fail_explicitly() {
     for input in [
         vec![],
@@ -413,7 +421,6 @@ fn malformed_compression_and_work_budgets_fail_explicitly() {
         vec![1, 1, 0xb0, 1, 0],
         vec![1, 2, 0xb0, 1, 0, 0],
         vec![1, 0, 0x30, 0],
-        vec![1, 1, 0xb0, 0, b'a', 1, 0xb0, 0, b'b'],
         vec![1, 3, 0xb0, 2, b'a', 0xff, 0x0f],
     ] {
         assert_eq!(
