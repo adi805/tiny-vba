@@ -1,7 +1,6 @@
 use std::{error::Error, fs, path::Path};
 use vba_diagnostics::{SourceFile, SourceId};
 use vba_syntax::{DoKind, ExprKind, ModuleKind, StatementKind, TokenKind, lex, parse};
-use vba_values::Value;
 
 fn source(text: &str) -> Result<SourceFile, vba_diagnostics::Diagnostic> {
     SourceFile::new(SourceId(41), "test.bas".into(), text.into())
@@ -656,10 +655,12 @@ fn select_case_desugars_to_if_with_single_line_and_multi_pattern_arms() -> Resul
         arms,
         otherwise,
         end,
+        ..
     } = &procedure.body.first().ok_or("Select")?.kind
     else {
         return Err("desugared If".into());
     };
+    let end = end.as_ref().ok_or("End Select")?;
     assert_eq!(file.slice(end.span)?, "End Select");
     assert_eq!(arms.len(), 2);
     for (arm, subject) in arms.iter().zip([2i16, 4]) {
@@ -672,11 +673,11 @@ fn select_case_desugars_to_if_with_single_line_and_multi_pattern_arms() -> Resul
             return Err("assign".into());
         };
         assert!(
-            matches!(&value.kind, ExprKind::Constant(Value::Integer(n)) if *n == subject),
+            matches!(&value.kind, ExprKind::Number(n) if n.parse::<i16>() == Ok(subject)),
             "arm body value"
         );
     }
-    assert!(otherwise.is_some());
+    assert!(!otherwise.is_empty());
     Ok(())
 }
 
