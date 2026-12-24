@@ -401,6 +401,11 @@ impl<'a> IntrinsicContext<'a> {
         self
     }
 
+    pub const fn with_date_conversion(mut self, service: &'a dyn DateConversionService) -> Self {
+        self.date_conversion = Some(service);
+        self
+    }
+
     pub const fn with_random_state(mut self, state: &'a Cell<u32>) -> Self {
         self.random_state = Some(state);
         self
