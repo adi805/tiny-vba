@@ -156,13 +156,20 @@ pub fn decode(bytes: &[u8], limits: &Limits) -> Result<Project> {
     if !bytes.len().is_multiple_of(sector_size) {
         return Err(corrupt("partial CFB sector"));
     }
-    // Permissive CFB parsing skips the header's FAT-sector count check, so a count the file
-    // cannot hold would pass unread; reject it before parsing.
-    let mut header = Reader::new(bytes);
-    header.take(44)?;
-    let fat_sectors = header.u32()?;
-    if u64::from(fat_sectors) > (bytes.len() / sector_size) as u64 {
-        return Err(corrupt("CFB header FAT sector count exceeds the file"));
+    // Permissive CFB parsing skips the header count checks, so counts the file cannot hold
+    // would pass unread; reject them before parsing.
+    let sectors = (bytes.len() / sector_size) as u64;
+    for (offset, label) in [(44, "FAT"), (64, "mini FAT"), (72, "DIFAT")] {
+        let count = bytes
+            .get(offset..offset + 4)
+            .and_then(|b| <[u8; 4]>::try_from(b).ok())
+            .map(u32::from_le_bytes)
+            .ok_or_else(|| corrupt("truncated CFB header"))?;
+        if u64::from(count) > sectors {
+            return Err(corrupt(&format!(
+                "CFB {label} sector count exceeds the file"
+            )));
+        }
     }
     let reader = Metered {
         inner: Cursor::new(bytes),
