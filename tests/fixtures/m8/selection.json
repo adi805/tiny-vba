@@ -7,8 +7,8 @@
     "inherited-mac-oracle"
   ],
   "office_observations": "NOT_RUN",
-  "m7a_baseline_tree_sha256": "76b8ec5cecda143987f8ac0a62932508b6e85d9b3c4dbe2edc761fd725d04694",
-  "runtime_tree_sha256": "76b8ec5cecda143987f8ac0a62932508b6e85d9b3c4dbe2edc761fd725d04694",
+  "m7a_baseline_tree_sha256": "fb324ea0234b8b4bc4112a1734950694c81b886d13da496f442d2228cdc3e6b5",
+  "runtime_tree_sha256": "fb324ea0234b8b4bc4112a1734950694c81b886d13da496f442d2228cdc3e6b5",
   "artifacts": [
     {
       "repository": "tiny-vba",

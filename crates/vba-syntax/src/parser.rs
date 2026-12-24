@@ -1139,7 +1139,11 @@ impl Parser<'_> {
                 self.require("Select")?;
                 let end = self.site(self.span(end_start)?)?;
                 let span = self.span(start)?;
-                self.boundary()?;
+                // No trailing `boundary()` here: `if_statement` and
+                // `with_statement` also return with the cursor on the newline
+                // after `End …`, leaving `block_inner`'s own post-statement
+                // boundary to consume it. Consuming it here strands the cursor
+                // on the next statement's `End` token.
                 return Ok(Statement {
                     site: StatementSite { span, ..site },
                     kind: StatementKind::If {

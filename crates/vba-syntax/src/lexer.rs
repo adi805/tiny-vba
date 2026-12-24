@@ -150,11 +150,10 @@ impl Scanner<'_> {
             // Bounded M1 grammar: `[Not] name` joined by `And`/`Or`; `Then` is
             // optional tail. VBA7/WIN64/WIN32 are true on the modern-Office
             // target; VBA6/Win16/Mac are false. Unknown names fail closed.
-            let head = rest
-                .trim()
-                .strip_suffix("then")
-                .unwrap_or(rest.trim())
-                .trim();
+            // VBA directives are case-insensitive (`#If VBA7 Then` is the
+            // canonical corpus spelling), so evaluate the lowercased line.
+            let lowered = rest.trim().to_ascii_lowercase();
+            let head = lowered.strip_suffix("then").unwrap_or(&lowered).trim();
             let head = head.strip_prefix(directive).unwrap_or("").trim();
             let mut any_term_true = false;
             let mut known = !head.is_empty();
