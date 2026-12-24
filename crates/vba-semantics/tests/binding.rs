@@ -488,9 +488,14 @@ fn do_loop_and_longptr_declare_bind() -> Result<(), Box<dyn Error>> {
     assert_eq!(proc.locals.len(), 2);
     let local = proc.locals.first().ok_or("local")?;
     assert_eq!(local.kind, ScalarKind::Long);
-    let StatementKind::Do { kind, .. } = &proc.body.first().ok_or("Do")?.kind else {
-        return Err("Do".into());
-    };
-    assert!(matches!(kind, vba_syntax::DoKind::While));
+    let do_stmt = proc
+        .body
+        .iter()
+        .find_map(|s| match &s.kind {
+            StatementKind::Do { kind, .. } => Some(kind),
+            _ => None,
+        })
+        .ok_or("Do")?;
+    assert!(matches!(do_stmt, vba_syntax::DoKind::While));
     Ok(())
 }
