@@ -250,7 +250,7 @@ pub(crate) fn parse(
     }
     r.id(0x10)?;
     r.u32()?;
-    r.end()?;
+    r.padded_end()?;
     Ok((
         Information {
             name,

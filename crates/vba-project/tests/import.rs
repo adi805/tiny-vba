@@ -646,3 +646,18 @@ fn reads_an_excel_container_whose_root_entry_and_storage_start_sector_violate_th
     let project = decode(&bytes, &Limits::default()).unwrap();
     assert_eq!(project.modules.len(), 3);
 }
+#[test]
+fn accepts_excel_zero_padding_after_the_dir_terminator() {
+    let mut padded = fixture();
+    padded.dir.extend_from_slice(&[0; 4]);
+    let project = decode(&padded.bytes(), &Limits::default()).unwrap();
+    assert_eq!(project.modules.len(), 3);
+    let mut nonzero = fixture();
+    nonzero.dir.extend_from_slice(&[1, 0, 0, 0]);
+    let error = decode(&nonzero.bytes(), &Limits::default()).unwrap_err();
+    assert_eq!(error.code, "VBA_PROJECT_CORRUPT");
+    assert_eq!(error.message, "trailing bytes");
+    let mut long = fixture();
+    long.dir.extend_from_slice(&[0; 5]);
+    assert_eq!(code(&long), "VBA_PROJECT_CORRUPT");
+}

@@ -412,4 +412,13 @@ impl<'a> Reader<'a> {
         }
         Ok(())
     }
+    /// Real Excel writes four zero padding bytes after the `dir` stream
+    /// terminator. Accept exactly that padding; refuse anything else.
+    pub fn padded_end(&self) -> Result<()> {
+        let tail = self.bytes.get(self.pos..).ok_or_else(|| corrupt("trailing bytes"))?;
+        if tail.len() > 4 || tail.iter().any(|byte| *byte != 0) {
+            return Err(corrupt("trailing bytes"));
+        }
+        Ok(())
+    }
 }
