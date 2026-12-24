@@ -444,8 +444,9 @@ fn select_case_in_form_source_parses_and_binds() -> Result<(), Box<dyn Error>> {
         return Err("desugared If".into());
     };
     assert_eq!(arms.len(), 2);
+    let arm = arms.first().ok_or("arm")?;
     assert!(matches!(
-        &arms[0].condition.kind,
+        &arm.condition.kind,
         ExprKind::Binary { op, .. } if op == "="
     ));
     Ok(())
@@ -466,7 +467,8 @@ fn do_loop_and_longptr_declare_bind() -> Result<(), Box<dyn Error>> {
     let bound = bind(&[src], "rOuTeR")?;
     let proc = bound.procedures.last().ok_or("procedure")?;
     assert_eq!(proc.locals.len(), 2);
-    assert_eq!(proc.locals[0].kind, ScalarKind::Long);
+    let local = proc.locals.first().ok_or("local")?;
+    assert_eq!(local.kind, ScalarKind::Long);
     let StatementKind::Do { kind, .. } = &proc.body.first().ok_or("Do")?.kind else {
         return Err("Do".into());
     };
