@@ -8,7 +8,7 @@
   ],
   "office_observations": "NOT_RUN",
   "m7a_baseline_tree_sha256": "a6b1acaa2f6da29d4ef603bfee9c26b285113e52d30bd11c850df1845023e420",
-  "runtime_tree_sha256": "5b1537b82ce1e4678bd8aa1cfc272dcd5178c6a580e039fbbe2e6ccc58e79a06",
+  "runtime_tree_sha256": "12acd2141f077eac47c5ac640912245cd8d917fb0308a45d042d9e0a1a08f2ba",
   "artifacts": [
     {
       "repository": "tiny-vba",
