@@ -651,7 +651,9 @@ impl Parser<'_> {
         let mut body = Vec::new();
         self.separators();
         while self.token().kind != TokenKind::Eof
-            && !["End", "Else", "ElseIf", "Next", "Case", "Loop"].iter().any(|s| self.at(s))
+            && !["End", "Else", "ElseIf", "Next", "Case", "Loop"]
+                .iter()
+                .any(|s| self.at(s))
             && self.diagnostics.len() < MAX_DIAGNOSTICS
         {
             let before = self.pos;
@@ -1139,10 +1141,7 @@ impl Parser<'_> {
                 let span = self.span(start)?;
                 self.boundary()?;
                 return Ok(Statement {
-                    site: StatementSite {
-                        span,
-                        ..site
-                    },
+                    site: StatementSite { span, ..site },
                     kind: StatementKind::If {
                         arms,
                         otherwise,

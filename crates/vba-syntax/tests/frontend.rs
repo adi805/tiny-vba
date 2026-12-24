@@ -1,7 +1,7 @@
 use std::{error::Error, fs, path::Path};
 use vba_diagnostics::{SourceFile, SourceId};
-use vba_values::Value;
 use vba_syntax::{DoKind, ExprKind, ModuleKind, StatementKind, TokenKind, lex, parse};
+use vba_values::Value;
 
 fn source(text: &str) -> Result<SourceFile, vba_diagnostics::Diagnostic> {
     SourceFile::new(SourceId(41), "test.bas".into(), text.into())
@@ -636,9 +636,7 @@ fn conditional_compilation_vba7_keeps_ptrsafe_declares() -> Result<(), Box<dyn E
 
 #[test]
 fn conditional_compilation_unknown_branch_is_fail_closed() -> Result<(), Box<dyn Error>> {
-    let file = source(
-        "#If MadeUpToken Then\nDim x As Long\n#End If\nSub Demo()\nEnd Sub\n",
-    )?;
+    let file = source("#If MadeUpToken Then\nDim x As Long\n#End If\nSub Demo()\nEnd Sub\n")?;
     let parsed = parse(&file, ModuleKind::Standard)?;
     assert!(!parsed.syntax_valid());
     assert!(parsed.diagnostics.iter().any(|d| d.code == "VBA0001"));
@@ -646,8 +644,8 @@ fn conditional_compilation_unknown_branch_is_fail_closed() -> Result<(), Box<dyn
 }
 
 #[test]
-fn select_case_desugars_to_if_with_single_line_and_multi_pattern_arms()
--> Result<(), Box<dyn Error>> {
+fn select_case_desugars_to_if_with_single_line_and_multi_pattern_arms() -> Result<(), Box<dyn Error>>
+{
     let file = source(
         "Sub Pick(code As Long)\nSelect Case code\nCase 1: code = 2\nCase 2, 3\ncode = 4\nCase Else\ncode = 0\nEnd Select\nEnd Sub\n",
     )?;

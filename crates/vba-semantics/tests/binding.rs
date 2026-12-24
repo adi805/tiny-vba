@@ -444,12 +444,10 @@ fn select_case_in_form_source_parses_and_binds() -> Result<(), Box<dyn Error>> {
         return Err("desugared If".into());
     };
     assert_eq!(arms.len(), 2);
-    assert!(
-        matches!(
-            &arms[0].condition.kind,
-            ExprKind::Binary { op, .. } if op == "="
-        )
-    );
+    assert!(matches!(
+        &arms[0].condition.kind,
+        ExprKind::Binary { op, .. } if op == "="
+    ));
     Ok(())
 }
 
