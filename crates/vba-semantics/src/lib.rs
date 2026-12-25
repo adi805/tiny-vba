@@ -4287,7 +4287,10 @@ fn literal(
             // fail-closed.
             let parts: Vec<&str> = raw.split('/').collect();
             let [m, d, y] = parts.as_slice() else {
-                return Err(unsupported("date literal form (M2 m/d/yyyy only)", expr.span));
+                return Err(unsupported(
+                    "date literal form (M2 m/d/yyyy only)",
+                    expr.span,
+                ));
             };
             let (Ok(month), Ok(day), Ok(year)) =
                 (m.parse::<u32>(), d.parse::<u32>(), y.parse::<i32>())
@@ -4298,10 +4301,10 @@ fn literal(
                 return Err(err("invalid date literal", expr.span));
             }
             // Hinnant days_from_civil, shifted from the 1970-01-01 epoch to
-            // the VBA serial epoch by +25569 days. All i32: the validated
-            // ranges keep every intermediate value small and positive where
-            // the algorithm requires it.
-            let (month, day) = (i32::from(month), i32::from(day));
+            // the VBA serial epoch by +25569 days. month/day are narrowed
+            // from validated u32 ranges (1..=12, 1..=31) so the `as i32`
+            // casts below are lossless.
+            let (month, day) = (month as i32, day as i32);
             let shifted_year = if month <= 2 { year - 1 } else { year };
             let era = shifted_year.div_euclid(400);
             let year_of_era = shifted_year - era * 400;
