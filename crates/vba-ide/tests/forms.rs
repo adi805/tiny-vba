@@ -130,14 +130,14 @@ fn invalid_properties_names_order_and_limits_never_replace_design() -> R {
     assert_eq!(d.zoom(), 100);
     assert!(d.set_grid(0.0, true).is_err());
     assert_eq!(d.grid(), 6.0);
-    for _ in 1..128 {
+    for _ in 1..512 {
         d.edit(DesignEdit::Add(ControlKind::Label, bounds(0.0, 0.0)))?;
     }
     assert!(
         d.edit(DesignEdit::Add(ControlKind::Label, bounds(0.0, 0.0)))
             .is_err()
     );
-    assert_eq!(d.form().controls.len(), 128);
+    assert_eq!(d.form().controls.len(), 512);
     Ok(())
 }
 #[test]
