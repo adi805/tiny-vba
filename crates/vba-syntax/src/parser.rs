@@ -820,7 +820,7 @@ impl Parser<'_> {
             };
             StatementKind::Exit(kind)
         } else if self.eat("Call") {
-            let target = self.target(false)?;
+            let target = self.target(false, false)?;
             let arguments = if self.eat("(") {
                 let args = self.arguments(true)?;
                 self.require(")")?;
@@ -845,7 +845,7 @@ impl Parser<'_> {
             // A bare statement target excludes the terminal argument parentheses. Parse a candidate
             // with postfix applications for assignment; rewind for implicit call syntax if no '='.
             let target_start = self.pos;
-            let candidate = self.target(true);
+            let candidate = self.target(true, false);
             if let Ok(target) = candidate.as_ref()
                 && self.eat("=")
             {
@@ -871,7 +871,7 @@ impl Parser<'_> {
                 return Err(self.error("expected assignment"));
             }
             self.pos = target_start;
-            let target = self.target(false)?;
+            let target = self.target(false, true)?;
             // For a member following an application (Cells(i,1).Value), target(false) keeps the
             // intermediate application while preserving Foo (x) as a parenthesized argument.
             let arguments = if self.end() || self.at("Else") {
@@ -1351,17 +1351,17 @@ impl Parser<'_> {
                 ExprKind::Parenthesized(Box::new(inner))
             }
             TokenKind::Word if !self.reserved_identifier() => {
-                return self.target(true);
+                return self.target(true, false);
             }
             TokenKind::Symbol if self.text() == "." => {
                 // A leading dot roots the chain at the innermost With receiver.
-                return self.target(true);
+                return self.target(true, false);
             }
             _ => return Err(self.error("expected expression")),
         };
         self.expression(self.span(token.span)?, kind)
     }
-    fn target(&mut self, applications: bool) -> PResult<Expr> {
+    fn target(&mut self, applications: bool, stop_at_spaced_dot: bool) -> PResult<Expr> {
         let start = self.token().span;
         let mut target = if self.at(".") {
             // A leading dot roots the chain at the innermost With receiver. The
@@ -1388,6 +1388,13 @@ impl Parser<'_> {
                 return Err(Diagnostic::new("VBA0102", "member chain budget exceeded")
                     .at(self.token().span));
             }
+            // In an implicit call statement (`Print .Cells(1, 4), x`), a dot separated from the
+            // leading name by whitespace begins the first with-receiver argument, not a member
+            // of that name. Whitespace is insignificant in member chains, so the gap is the only
+            // bounded signal available; non-call expressions keep grammar member behavior.
+            if stop_at_spaced_dot && self.at(".") && self.spaced_from_previous() {
+                break;
+            }
             if self.eat(".") {
                 let name = self.member_name()?;
                 target = self.expression(
@@ -1412,6 +1419,13 @@ impl Parser<'_> {
             }
         }
         Ok(target)
+    }
+    /// Whether whitespace separates the current token from the previous one.
+    fn spaced_from_previous(&self) -> bool {
+        match self.pos.checked_sub(1).and_then(|i| self.tokens.get(i)) {
+            Some(prev) => prev.span.end() < self.token().span.start(),
+            None => false,
+        }
     }
     fn application_before_member(&self) -> bool {
         if !self.at("(") {

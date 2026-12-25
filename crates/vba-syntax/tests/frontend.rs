@@ -557,6 +557,83 @@ fn nested_with_bodies_and_call_shaped_leading_dots_parse() -> Result<(), Box<dyn
 }
 
 #[test]
+fn implicit_call_spaced_dot_starts_with_receiver_argument() -> Result<(), Box<dyn Error>> {
+    // Corpus shape: `TulisTeks .CellS(1, 4), noPP` inside a With block. The dot after the
+    // procedure name is separated by whitespace, so it opens the first with-receiver
+    // argument instead of extending the call target's member chain.
+    let file = source("Sub Demo()\nWith ws\nTulisTeks .CellS(1, 4), noPP\nEnd With\nEnd Sub\n")?;
+    let parsed = parse(&file, ModuleKind::Standard)?;
+    assert!(parsed.syntax_valid(), "{:?}", parsed.diagnostics);
+    let StatementKind::With { body, .. } = &parsed
+        .module
+        .procedures
+        .first()
+        .ok_or("procedure")?
+        .body
+        .first()
+        .ok_or("With")?
+        .kind
+    else {
+        return Err("With".into());
+    };
+    let StatementKind::Call {
+        target,
+        arguments,
+        explicit,
+        ..
+    } = &body.first().ok_or("call")?.kind
+    else {
+        return Err("call".into());
+    };
+    assert!(!explicit);
+    let ExprKind::Name(name) = &target.kind else {
+        return Err("call target".into());
+    };
+    assert_eq!(name.spelling, "TulisTeks");
+    assert_eq!(arguments.len(), 2);
+    let first = arguments.first().ok_or("first argument")?;
+    let ExprKind::Apply {
+        target: applied,
+        arguments: call_args,
+    } = first.value.as_ref().ok_or("first argument value")?.kind
+    else {
+        return Err("first argument apply".into());
+    };
+    let ExprKind::Member { target, .. } = &applied.kind else {
+        return Err("apply receiver".into());
+    };
+    assert!(matches!(target.kind, ExprKind::WithReceiver));
+    assert_eq!(call_args.len(), 2);
+    // An unspaced dot keeps grammar member behavior in the same statement shape.
+    let joined = source("Sub Demo()\nWith ws\nTulisTeks.CellS(1, 4)\nEnd With\nEnd Sub\n")?;
+    let parsed_joined = parse(&joined, ModuleKind::Standard)?;
+    assert!(parsed_joined.syntax_valid(), "{:?}", parsed_joined.diagnostics);
+    let StatementKind::With { body: joined_body, .. } = &parsed_joined
+        .module
+        .procedures
+        .first()
+        .ok_or("procedure")?
+        .body
+        .first()
+        .ok_or("With")?
+        .kind
+    else {
+        return Err("With".into());
+    };
+    let StatementKind::Call { target, .. } = &joined_body.first().ok_or("call")?.kind else {
+        return Err("call".into());
+    };
+    let ExprKind::Member { target, .. } = &target.kind else {
+        return Err("joined member chain".into());
+    };
+    let ExprKind::Name(name) = &target.kind else {
+        return Err("joined root".into());
+    };
+    assert_eq!(name.spelling, "TulisTeks");
+    Ok(())
+}
+
+#[test]
 fn unterminated_with_records_a_diagnostic() -> Result<(), Box<dyn Error>> {
     let file = source("Sub Demo()\nWith Worksheets(1)\n.Cells(1, 1).Value = 7\nEnd Sub\n")?;
     let parsed = parse(&file, ModuleKind::Standard)?;
