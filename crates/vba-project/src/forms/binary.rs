@@ -637,7 +637,9 @@ fn control(bytes: &[u8], site: Site) -> Result<Control> {
                 0
             }
             | if listbox {
-                0x0022_3800
+                // MS-OFORMS 2.2.5.2 bit 16 is fMatchEntry, a real ListBox
+                // property real Excel persists (corpus mask 0x80010160).
+                0x0022_3800 | (1 << 16)
             } else if refedit {
                 (1 << 18) | (1 << 20)
             } else if combobox {
@@ -754,7 +756,7 @@ fn control(bytes: &[u8], site: Site) -> Result<Control> {
             } else {
                 8
             };
-            let matching = if combobox {
+            let matching = if list_control {
                 field(&mut b, m, 16, 1, 1)? as u8
             } else {
                 1
@@ -778,6 +780,9 @@ fn control(bytes: &[u8], site: Site) -> Result<Control> {
                 || !(-1..=10).contains(&text_column)
             {
                 return Err(unsupported("unbound ListBox column profile"));
+            }
+            if matching > 2 {
+                return Err(unsupported("MorphData MatchEntry"));
             }
             if combobox {
                 if matching > 2 || list_rows == 0 || list_rows > 32767 {

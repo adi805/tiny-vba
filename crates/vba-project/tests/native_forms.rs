@@ -401,6 +401,26 @@ fn unbound_native_listbox_uses_cached_identity_and_inert_column_metadata() {
 }
 
 #[test]
+fn native_listbox_match_entry_and_scroll_bars_decode_without_activation() {
+    let bytes = fixture::list_match_entry_companion();
+    let form = decode(&bytes).unwrap();
+    let list = &form.design.controls[3];
+    assert_eq!(list.kind, forms::Kind::ListBox);
+    assert_eq!(list.name, "List1");
+    assert_eq!(
+        list.list,
+        Some(forms::ListBehavior {
+            multi_select: 0,
+            column_count: 2,
+            bound_column: 2,
+            text_column: 1
+        })
+    );
+    assert!(list.text.is_empty());
+    assert!(form.resources.iter().any(|r| r.bytes == bytes));
+}
+
+#[test]
 fn listbox_multiple_selection_is_inert_and_external_list_resources_refuse_atomically() {
     use std::io::{Cursor, Write};
     let companion = fixture::list_companion();

@@ -545,7 +545,6 @@ pub fn list_scroll_companion(scroll: u8) -> Vec<u8> {
     list_scroll_options(0, Some(scroll))
 }
 fn list_scroll_options(mode: u8, scroll: Option<u8>) -> Vec<u8> {
-    let mut all = controls();
     let mut body = u32s(&[0x80203940 | if scroll.is_some() { 1 << 5 } else { 0 }, 0]);
     if let Some(scroll) = scroll {
         body.extend([scroll, 2]);
@@ -558,6 +557,19 @@ fn list_scroll_options(mode: u8, scroll: Option<u8>) -> Vec<u8> {
     body.extend(2i16.to_le_bytes());
     body.extend([mode, 0, 0, 0]);
     body.extend(u32s(&[6000, 1800]));
+    list_body_companion(body)
+}
+/// Original ListBox record persisted by real Excel with MatchEntry and both
+/// scroll bars (corpus mask 0x80010160); only mask bits 5/6/16/8 carry bytes.
+pub fn list_match_entry_companion() -> Vec<u8> {
+    let mut body = u32s(&[0x80010160, 0]);
+    body.extend([3, 2]); // fScrollBars=both, native fmDisplayStyleList
+    body.extend([1, 0]); // fmMatchEntryComplete, trailing pad
+    body.extend(u32s(&[6000, 1800]));
+    list_body_companion(body)
+}
+fn list_body_companion(body: Vec<u8>) -> Vec<u8> {
+    let mut all = controls();
     let mut list = record(0x200, &body);
     list.extend(record(0x200, &[0; 4]));
     all.push(list);
