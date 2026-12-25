@@ -338,12 +338,9 @@ fn userform_resize_is_a_standard_form_event_handler() -> R {
     let handlers = "Private Sub UserForm_Resize()\nDebug.Print \"resized\"\nEnd Sub\n";
     let mut ide = setup("Sub Main()\nNativeForm.Show\nEnd Sub", handlers)?;
     let f = *ide.form_instances()?.first().ok_or("form")?;
-    assert!(
-        ide.diagnostics.is_empty(),
-        "{:?}",
-        ide.diagnostics
-    );
+    assert!(ide.diagnostics.is_empty(), "{:?}", ide.diagnostics);
     ide.form_instance_event(f, None, None, &mut NoHost)?;
+    settle(&mut ide)?;
     settle(&mut ide)?;
     assert_eq!(ide.mode(), Mode::Completed, "{:?}", ide.diagnostics);
     Ok(())
