@@ -4298,9 +4298,12 @@ fn literal(
                 return Err(err("invalid date literal", expr.span));
             }
             // Hinnant days_from_civil, shifted from the 1970-01-01 epoch to
-            // the VBA serial epoch by +25569 days.
+            // the VBA serial epoch by +25569 days. All i32: the validated
+            // ranges keep every intermediate value small and positive where
+            // the algorithm requires it.
+            let (month, day) = (i32::from(month), i32::from(day));
             let shifted_year = if month <= 2 { year - 1 } else { year };
-            let era = if shifted_year >= 0 { shifted_year } else { shifted_year - 399 } / 400;
+            let era = shifted_year.div_euclid(400);
             let year_of_era = shifted_year - era * 400;
             let month_shifted = if month > 2 { month - 3 } else { month + 9 };
             let day_of_era = (153 * month_shifted + 2) / 5 + day - 1;

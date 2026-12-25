@@ -14,7 +14,7 @@
   "scope": "VM construction/execution measured; compilation reported separately; no cross-machine performance threshold",
   "measurement_conditions": "Ran alongside correctness gates; descriptive distributions, no cross-run speed or Office performance claim.",
   "source_sha256": "1e8ff8a5eab178a8898117d7eaeae7013e999b76af80b34d71bf5f065bf797a0",
-  "runtime_tree_sha256": "9cbbafc2f2fd596f3764679c6e65a550bcfd602ee1093c9f60868d9eb84c2b7a",
+  "runtime_tree_sha256": "7d98536c89754c5a9ec8a3e4924fbada6201803f5abd8052ce7c1a9652c98633",
   "log_sha256": "539a4456f284f5908e413158a851f230fc98d85985037677714914060e7bf348",
   "results": [
     {

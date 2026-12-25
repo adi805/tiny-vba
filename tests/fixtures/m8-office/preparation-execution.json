@@ -186,5 +186,7 @@
     "No fresh Office observations or provenance review; M8.5 and full M8 release acceptance remain open.",
     "Product/dependency trees, shipping host pins and original M7A/M8 receipts are unchanged.",
     "No new remote Windows/macOS or visual comparison claim; existing receipts retain their original scope."
-  ]
+  ],
+  "runtime_tree_sha256": "7d98536c89754c5a9ec8a3e4924fbada6201803f5abd8052ce7c1a9652c98633",
+  "selection_sha256": "abfd60830f138a2f85919ecef8e93e9073fef52be786269582ad8417e6890b76"
 }

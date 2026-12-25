@@ -3,7 +3,7 @@
   "profile": "m8-office-v1",
   "license": "MIT OR Apache-2.0",
   "evidence_basis": "authored-protocol-not-observation",
-  "baseline_selection_sha256": "af5d09757f87387d01fea48c1b77a12e1224e3051966024fc5d9313a4ee092a0",
+  "baseline_selection_sha256": "1175b81339a2774cece9463de08fcc9982522e0a36ecdb726c98341311556cd9",
   "cases": [
     {
       "id": "gridcraft-context",
@@ -432,5 +432,6 @@
       },
       "initial_status": "NOT_RUN"
     }
-  ]
+  ],
+  "runtime_tree_sha256": "7d98536c89754c5a9ec8a3e4924fbada6201803f5abd8052ce7c1a9652c98633"
 }

@@ -7,8 +7,8 @@
     "inherited-mac-oracle"
   ],
   "office_observations": "NOT_RUN",
-  "m7a_baseline_tree_sha256": "9cbbafc2f2fd596f3764679c6e65a550bcfd602ee1093c9f60868d9eb84c2b7a",
-  "runtime_tree_sha256": "9cbbafc2f2fd596f3764679c6e65a550bcfd602ee1093c9f60868d9eb84c2b7a",
+  "m7a_baseline_tree_sha256": "7d98536c89754c5a9ec8a3e4924fbada6201803f5abd8052ce7c1a9652c98633",
+  "runtime_tree_sha256": "7d98536c89754c5a9ec8a3e4924fbada6201803f5abd8052ce7c1a9652c98633",
   "artifacts": [
     {
       "repository": "tiny-vba",
@@ -301,6 +301,6 @@
       "sha256": "c9f9f080898c153292803a3f7c5cdf37737b25a211e534a50027cfc5eaf4c824"
     }
   ],
-  "baseline_selection_sha256": "9c158211fd2b360b352468bab3bc0e78cf70d5df99f2fce08473dd69542e6eef",
+  "baseline_selection_sha256": "8576810a738cf463d5b69724cd58c217ceaabebaefc8c8beac51fc6845f3f333",
   "review": "CI portability candidate: canonical native CFB resource paths on Windows, slash-normalized runtime digests, exact MIT oracle snapshot instead of inaccessible upstream checkout. Original local/host acceptance receipts remain in baseline-2026-11-08; no result is carried forward to this tree."
 }
