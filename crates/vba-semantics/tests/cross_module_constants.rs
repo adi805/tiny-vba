@@ -169,7 +169,7 @@ fn date_literal_const_binds_to_excel_serial_days() -> R {
         "Attribute VB_Name = \"Theme\"\nPublic Const TANGGAL_EFEKTIF As Date = #3/1/2026#\n";
     let main = "Attribute VB_Name = \"Report\"\nSub Main()\nx = TANGGAL_EFEKTIF\nEnd Sub\n";
     let program = bind_modules(&[theme, main])??;
-    assert!(main_body(&program).contains("Constant(Date(46082))"));
+    assert!(main_body(&program).contains("Constant(Date(46082.0))"));
     Ok(())
 }
 
