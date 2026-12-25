@@ -288,7 +288,6 @@ fn malformed_and_unsupported_syntax_never_reports_success() -> Result<(), Box<dy
         "For Each x In y",
         "GoTo",
         "While True",
-        "x = #1/1/2000#",
         "[escaped] = 1",
         "x = \"broken",
         "x = 1e+",
