@@ -124,6 +124,7 @@ fn evaluate_ast(
         ExprKind::Empty => Ok(Value::Empty),
         ExprKind::Null => Ok(Value::Null),
         ExprKind::Nothing => Ok(Value::Nothing),
+        ExprKind::Date(_) => Err(error("date literals are not available in safe watches")),
         ExprKind::Parenthesized(e) => eval(e),
         ExprKind::Unary { op, value } => {
             vba_runtime::unary(op, &eval(value)?).map_err(|e| error(&format!("{e:?}")))
