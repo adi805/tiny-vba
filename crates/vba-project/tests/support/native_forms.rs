@@ -107,6 +107,57 @@ fn streams_with_controls(
 pub fn companion() -> Vec<u8> {
     companion_with_properties(0, false, false)
 }
+
+/// A form carrying `count` plain label controls. Real Excel input pages ship
+/// with far more than the old 128-control budget allowed (the corpus peaks at
+/// 174 controls on one MultiPage page, 476 across one form).
+pub fn many_controls_companion(count: usize) -> Vec<u8> {
+    let mut file = cfb::CompoundFile::create(Cursor::new(Vec::new())).unwrap();
+    for (name, bytes) in many_controls(count) {
+        file.create_stream(format!("/{name}"))
+            .unwrap()
+            .write_all(&bytes)
+            .unwrap();
+    }
+    let bytes = file.into_inner().into_inner();
+    let mut out = (bytes.len() as u32).to_le_bytes().to_vec();
+    out.extend(bytes);
+    out
+}
+pub fn many_controls(count: usize) -> Vec<(String, Vec<u8>)> {
+    let mut b = u32s(&[
+        (1 << 10) | (1 << 11) | (1 << 19) | (1 << 27),
+        0x80000000 | 11,
+        32000,
+        10583,
+        7056,
+        10583,
+        7056,
+    ]);
+    b.extend(string("Native form"));
+    let mut f = record(0x400, &b);
+    f.extend(0u16.to_le_bytes()); // empty class table, every control is a native label
+    f.extend((count as u32).to_le_bytes());
+    // Repeat table: one record per site (kind 1 = single, unrepeated).
+    let mut sites: Vec<u8> = Vec::new();
+    for _ in 0..count {
+        sites.extend([0u8, 1]);
+    }
+    while sites.len() % 4 != 0 {
+        sites.push(0);
+    }
+    let mut o = Vec::new();
+    for i in 0..count {
+        let id = 11 + i as u32;
+        let name = format!("Ctl{id}");
+        let control = leaf(false, &format!("L{id}"));
+        sites.extend(site(id, &name, 21, 0, control.len()));
+        o.extend(control);
+    }
+    f.extend((sites.len() as u32).to_le_bytes());
+    f.extend(sites);
+    vec![("f".into(), f), ("o".into(), o)]
+}
 /// Independently authored VariousPropertyBits on the two caption controls.
 pub fn caption_flags_companion(label_flags: u32, button_flags: u32) -> Vec<u8> {
     fn caption(caption: &str, flags: u32) -> Vec<u8> {

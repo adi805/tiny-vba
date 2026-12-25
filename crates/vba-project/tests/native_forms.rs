@@ -829,6 +829,22 @@ fn refedit_class_table_is_inert_bounded_and_requires_native_drop_properties() {
 }
 
 #[test]
+fn native_input_pages_with_over_128_controls_decode_like_real_excel_forms() {
+    // The Adi corpus peaks at 174 controls on one MultiPage page and 476
+    // across one form; the decode budget must absorb genuine workbooks.
+    let f = decode(&fixture::many_controls_companion(174)).unwrap();
+    assert_eq!(f.design.controls.len(), 174);
+    assert_eq!(f.design.controls[0].name, "Ctl11");
+    assert_eq!(f.design.controls[173].name, "Ctl184");
+    assert_eq!(f.design.controls[0].kind, Kind::Label);
+    // The budget still bounds hostile input: one past the new ceiling fails.
+    assert_eq!(
+        decode(&fixture::many_controls_companion(513)).unwrap_err().code,
+        "VBA_PROJECT_LIMIT"
+    );
+}
+
+#[test]
 fn native_binding_site_strings_are_decoded_inertly_with_exact_resources() {
     let bytes = fixture::binding_companion();
     let form = decode(&bytes).unwrap();

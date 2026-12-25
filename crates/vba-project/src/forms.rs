@@ -16,7 +16,10 @@ pub use frame::{companion_name, decode_export};
 use std::io::Cursor;
 
 pub const CAPABILITY: &str = "native-userform-import-v1";
-pub const MAX_CONTROLS: usize = 128;
+/// Real Excel input workbooks ship MultiPage pages with 150+ controls
+/// (the Adi corpus peaks at 174 on one page, 476 across one form); the
+/// budget exists to bound hostile input, not to reject genuine forms.
+pub const MAX_CONTROLS: usize = 512;
 pub const MAX_RESOURCE_BYTES: usize = 4 * 1024 * 1024;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Format {
