@@ -4280,6 +4280,39 @@ fn literal(
             )
             .map_err(|_| err("invalid constant expression", expr.span));
         }
+        ast::ExprKind::Date(raw) => {
+            // Excel serial days (VBA epoch 1899-12-30), proleptic Gregorian.
+            // Only the date form real workbooks persist in constants
+            // (m/d/yyyy) is accepted; time and other locale forms stay
+            // fail-closed.
+            let parts: Vec<&str> = raw.split('/').collect();
+            let [m, d, y] = parts.as_slice() else {
+                return Err(unsupported("date literal form (M2 m/d/yyyy only)", expr.span));
+            };
+            let (Ok(month), Ok(day), Ok(year)) =
+                (m.parse::<u32>(), d.parse::<u32>(), y.parse::<i32>())
+            else {
+                return Err(err("invalid date literal", expr.span));
+            };
+            if !(1..=12).contains(&month) || !(1..=31).contains(&day) {
+                return Err(err("invalid date literal", expr.span));
+            }
+            // Hinnant days_from_civil, shifted from the 1970-01-01 epoch to
+            // the VBA serial epoch by +25569 days.
+            let shifted_year = if month <= 2 { year - 1 } else { year };
+            let era = if shifted_year >= 0 { shifted_year } else { shifted_year - 399 } / 400;
+            let year_of_era = shifted_year - era * 400;
+            let month_shifted = if month > 2 { month - 3 } else { month + 9 };
+            let day_of_era = (153 * month_shifted + 2) / 5 + day - 1;
+            let unix_days = era * 146_097 + year_of_era * 365 + year_of_era / 4 - year_of_era / 100
+                + day_of_era
+                - 719_468;
+            let serial = f64::from(unix_days + 25569);
+            if serial <= 0.0 {
+                return Err(err("date literal before VBA epoch", expr.span));
+            }
+            return Ok(Value::Date(serial));
+        }
         ast::ExprKind::Number(raw) => {
             let (digits, suffix) = if raw.ends_with('%') || raw.ends_with('&') {
                 (

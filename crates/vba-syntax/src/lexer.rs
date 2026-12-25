@@ -6,6 +6,9 @@ pub enum TokenKind {
     Word,
     Number,
     String,
+    /// VBA date/time literal `#m/d/yyyy#` (MS-DOC 2.4.4.3). The token text
+    /// includes both surrounding `#` delimiters.
+    Date,
     Symbol,
     Newline,
     Whitespace,
@@ -255,6 +258,24 @@ impl Scanner<'_> {
                 '#' if self.at_line_start() => {
                     self.bump();
                     self.conditional_directive();
+                }
+                '#' => {
+                    self.bump();
+                    let mut closed = false;
+                    while let Some(ch) = self.peek() {
+                        self.bump();
+                        if ch == '#' {
+                            closed = true;
+                            break;
+                        }
+                        if ch == '\n' {
+                            break;
+                        }
+                    }
+                    if !closed {
+                        self.error("VBA0001", "UNSUPPORTED: unterminated date literal", start);
+                    }
+                    self.emit(TokenKind::Date, start);
                 }
                 ' ' | '\t' => {
                     while matches!(self.peek(), Some(' ' | '\t')) {

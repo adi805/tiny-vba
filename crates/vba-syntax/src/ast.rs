@@ -211,6 +211,8 @@ pub enum ExprKind {
     New(Name),
     Name(Name),
     Number(String),
+    /// VBA date literal `#m/d/yyyy#` (text without the `#` delimiters).
+    Date(String),
     String(String),
     Boolean(bool),
     Empty,

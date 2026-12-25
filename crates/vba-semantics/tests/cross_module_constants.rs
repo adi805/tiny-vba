@@ -160,3 +160,27 @@ fn constant_initializers_do_not_yet_read_other_modules_constants() -> R {
     }
     Ok(())
 }
+
+#[test]
+fn date_literal_const_binds_to_excel_serial_days() -> R {
+    // Real Excel persists `Const ... As Date = #m/d/yyyy#` (TK_REDO corpus,
+    // modTheme.bas). The literal binds to VBA serial days (epoch 1899-12-30).
+    let theme = "Attribute VB_Name = \"Theme\"\nPublic Const TANGGAL_EFEKTIF As Date = #3/1/2026#\n";
+    let main = "Attribute VB_Name = \"Report\"\nSub Main()\nx = TANGGAL_EFEKTIF\nEnd Sub\n";
+    let program = bind_modules(&[theme, main])??;
+    assert!(main_body(&program).contains("Constant(Date(46082))"));
+    Ok(())
+}
+
+#[test]
+fn date_literal_time_and_locale_forms_stay_fail_closed() -> R {
+    for theme in [
+        "Attribute VB_Name = \"Theme\"\nPublic Const T As Date = #3/1/2026 10:30:00#\n",
+        "Attribute VB_Name = \"Theme\"\nPublic Const T As Date = #1-2-2026#\n",
+    ] {
+        let main = "Attribute VB_Name = \"Report\"\nSub Main()\nx = T\nEnd Sub\n";
+        let result = bind_modules(&[theme, main])?;
+        assert!(result.is_err(), "{theme}");
+    }
+    Ok(())
+}

@@ -1311,6 +1311,14 @@ impl Parser<'_> {
                 self.bump();
                 ExprKind::Number(token.text(self.source)?.into())
             }
+            TokenKind::Date => {
+                self.bump();
+                let text = token.text(self.source)?;
+                let inner = text
+                    .get(1..text.len().saturating_sub(1))
+                    .ok_or_else(|| self.error("invalid date literal"))?;
+                ExprKind::Date(inner.into())
+            }
             TokenKind::String => {
                 self.bump();
                 let text = token.text(self.source)?;
