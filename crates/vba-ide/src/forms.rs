@@ -2,7 +2,7 @@
 use crate::{Result, error};
 use std::collections::BTreeSet;
 
-const MAX_CONTROLS: usize = 128;
+const MAX_CONTROLS: usize = 512;
 const MAX_BYTES: usize = 2 * 1024 * 1024;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ControlKind {

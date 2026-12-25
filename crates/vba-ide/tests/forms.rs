@@ -37,6 +37,28 @@ fn controls_properties_geometry_and_tab_order_remain_independent() -> R {
     Ok(())
 }
 #[test]
+fn designer_admits_real_excel_scale_control_counts_and_fails_closed() -> R {
+    // Real input workbooks ship single forms with 150+ controls; the designer
+    // must adopt them instead of failing the document budget at 128.
+    let mut d = FormDesigner::new(Form::new("BigInput")?)?;
+    for n in 0..174_i32 {
+        let left = 8.0 + f32::from(n % 10) * 36.0;
+        let top = 8.0 + f32::from(n / 10) * 24.0;
+        d.edit(DesignEdit::Add(ControlKind::Label, bounds(left, top)))?;
+    }
+    assert_eq!(d.form().controls.len(), 174);
+    // One past the raised budget still fails closed on the same budget error.
+    let mut d = FormDesigner::new(Form::new("OverBudget")?)?;
+    for n in 0..512_i32 {
+        let left = 8.0 + f32::from(n % 24) * 30.0;
+        let top = 8.0 + f32::from(n / 24) * 24.0;
+        d.edit(DesignEdit::Add(ControlKind::Label, bounds(left, top)))?;
+    }
+    let over = d.edit(DesignEdit::Add(ControlKind::Label, bounds(8.0, 8.0)));
+    assert!(over.is_err());
+    Ok(())
+}
+#[test]
 fn group_selection_transforms_alignment_and_history_are_atomic() -> R {
     let mut d = FormDesigner::new(Form::new("Layout")?)?;
     d.set_grid(6.0, false)?;
