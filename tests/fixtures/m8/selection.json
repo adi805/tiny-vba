@@ -301,6 +301,6 @@
       "sha256": "c9f9f080898c153292803a3f7c5cdf37737b25a211e534a50027cfc5eaf4c824"
     }
   ],
-  "baseline_selection_sha256": "8576810a738cf463d5b69724cd58c217ceaabebaefc8c8beac51fc6845f3f333",
+  "baseline_selection_sha256": "ea0e847c1285056e7399f75ffb0921118d27bc7f41d54f496ecefa5ea2b1037e",
   "review": "CI portability candidate: canonical native CFB resource paths on Windows, slash-normalized runtime digests, exact MIT oracle snapshot instead of inaccessible upstream checkout. Original local/host acceptance receipts remain in baseline-2026-11-08; no result is carried forward to this tree."
 }

@@ -4,7 +4,7 @@
   "date": "2026-12-24",
   "local_status": "NOT_RUN",
   "office_observations": "NOT_RUN",
-  "selection_sha256": "e4878b6fba26d0983e5fe708841d13660fa65a16dc1ccc206a2be9b22ffd922e",
+  "selection_sha256": "43c0ee000c6ce008e31d5593e2dc1a43071994ba31b5e77ca0d1444477412a08",
   "runtime_tree_sha256": "e80404fa6baa61836c04881eb88d9f7efb599763c8578346b2339ce5fce2f4a8",
   "evidence_basis": [
     "authored-contract",

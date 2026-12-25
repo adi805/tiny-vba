@@ -42,7 +42,7 @@
       },
       {
         "path": "crates/vba-project/tests/support/native_forms.rs",
-        "sha256": "a456a9c70b6efc3f250d962f837c85c6d79f18e9f1cdd9228740fbcf01710750"
+        "sha256": "02a9af625dc7746bc4518e9986810dafb3c82601b34c10efe4d978b1bdcd6721"
       },
       {
         "path": "crates/vba-ide/tests/native_save.rs",
