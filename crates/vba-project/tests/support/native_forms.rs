@@ -143,7 +143,7 @@ pub fn many_controls(count: usize) -> Vec<(String, Vec<u8>)> {
     for _ in 0..count {
         sites.extend([0u8, 1]);
     }
-    while sites.len() % 4 != 0 {
+    while !sites.len().is_multiple_of(4) {
         sites.push(0);
     }
     let mut o = Vec::new();

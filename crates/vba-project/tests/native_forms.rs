@@ -818,7 +818,8 @@ fn refedit_class_table_is_inert_bounded_and_requires_native_drop_properties() {
     assert!(decode(&changed).is_err());
     let changed = rewrite("/f", &|f| {
         let offset = 4 + usize::from(u16::from_le_bytes([f[2], f[3]]));
-        f[offset..offset + 2].copy_from_slice(&129u16.to_le_bytes());
+        // One more than MAX_CONTROLS so the budget guard refuses before decode.
+        f[offset..offset + 2].copy_from_slice(&513u16.to_le_bytes());
     });
     assert_eq!(decode(&changed).unwrap_err().code, "VBA_PROJECT_LIMIT");
     let changed = rewrite("/f", &|f| {
