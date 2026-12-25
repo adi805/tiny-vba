@@ -839,7 +839,9 @@ fn native_input_pages_with_over_128_controls_decode_like_real_excel_forms() {
     assert_eq!(f.design.controls[0].kind, Kind::Label);
     // The budget still bounds hostile input: one past the new ceiling fails.
     assert_eq!(
-        decode(&fixture::many_controls_companion(513)).unwrap_err().code,
+        decode(&fixture::many_controls_companion(513))
+            .unwrap_err()
+            .code,
         "VBA_PROJECT_LIMIT"
     );
 }
