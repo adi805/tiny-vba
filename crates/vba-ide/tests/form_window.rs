@@ -330,3 +330,11 @@ fn modal_hide_notifies_child_deactivate_then_parent_activate_once() -> R {
     );
     Ok(())
 }
+#[test]
+fn userform_resize_is_a_standard_form_event_handler() -> R {
+    let main = "Sub Main()\nSet a=New NativeForm\na.Show\nEnd Sub\nPublic a As NativeForm";
+    let handlers = "Private Sub UserForm_Resize()\nDebug.Print \"resized\"\nEnd Sub\nPrivate Sub Apply_Click()\nDebug.Print Entry.Text\nMe.Hide\nEnd Sub\n";
+    let ide = setup(main, handlers)?;
+    assert_eq!(ide.mode(), Mode::Completed, "{:?}", ide.diagnostics);
+    Ok(())
+}

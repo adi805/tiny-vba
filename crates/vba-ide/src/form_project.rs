@@ -686,6 +686,7 @@ pub(crate) fn checked_handlers(
             "userform_terminate",
             "userform_queryclose",
             "userform_click",
+            "userform_resize",
         ]
         .contains(&key.as_str());
         let keyboard = if native {
