@@ -407,13 +407,15 @@ fn native_listbox_match_entry_and_scroll_bars_decode_without_activation() {
     let list = &form.design.controls[3];
     assert_eq!(list.kind, forms::Kind::ListBox);
     assert_eq!(list.name, "List1");
+    // The corpus mask 0x80010160 sets no column bits, so ListBehavior
+    // carries the reader defaults: bound 1, text -1, columns 1.
     assert_eq!(
         list.list,
         Some(forms::ListBehavior {
             multi_select: 0,
-            column_count: 2,
-            bound_column: 2,
-            text_column: 1
+            column_count: 1,
+            bound_column: 1,
+            text_column: -1
         })
     );
     assert!(list.text.is_empty());
