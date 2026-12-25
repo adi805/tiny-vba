@@ -76,7 +76,10 @@ pub use vba_vm::{
     Pause, PauseReason, ReturnValue, SessionInstance,
 };
 pub type Result<T> = std::result::Result<T, Diagnostic>;
-pub const MAX_MODULES: usize = 64;
+/// Admission ceiling for authored modules. Excel real-world projects exceed the old
+/// 64-module budget (a 87-module workbook was rejected), so the bound is 128 while
+/// staying well below unbounded growth.
+pub const MAX_MODULES: usize = 128;
 pub const MAX_PROJECT_BYTES: usize = 4 * 1024 * 1024;
 pub const MAX_WATCHES: usize = 64;
 pub const FRAME_QUOTA: u32 = 256;

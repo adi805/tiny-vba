@@ -114,3 +114,15 @@ fn bookmarks_follow_unchanged_lines_through_edits_and_undo() -> R {
     assert_eq!(ide.bookmarks(), vec![(id, at)]);
     Ok(())
 }
+#[test]
+fn module_count_budget_admits_the_limit_then_fails_closed() -> R {
+    let mut ide = Ide::new();
+    for index in 0..vba_ide::MAX_MODULES {
+        ide.add_module(&format!("Filler{index:03}.bas"), "' filler\n")?;
+    }
+    assert!(
+        ide.add_module("Overflow.bas", "' x\n").is_err(),
+        "module count beyond MAX_MODULES must be rejected explicitly"
+    );
+    Ok(())
+}
