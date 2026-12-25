@@ -333,8 +333,12 @@ fn modal_hide_notifies_child_deactivate_then_parent_activate_once() -> R {
 #[test]
 fn userform_resize_is_a_standard_form_event_handler() -> R {
     let main = "Sub Main()\nSet a=New NativeForm\na.Show\nEnd Sub\nPublic a As NativeForm";
-    let handlers = "Private Sub UserForm_Resize()\nDebug.Print \"resized\"\nEnd Sub\nPrivate Sub Apply_Click()\nDebug.Print Entry.Text\nMe.Hide\nEnd Sub\n";
-    let ide = setup(main, handlers)?;
+    let handlers = "Private Sub UserForm_Resize()\nDebug.Print \"resized\"\nEnd Sub\nPrivate Sub Apply_Click()\nMe.Hide\nEnd Sub\n";
+    let mut ide = setup(main, handlers)?;
+    let f = *ide.form_instances()?.first().ok_or("form")?;
+    ide.form_instance_event(f, None, None, &mut NoHost)?;
+    settle(&mut ide)?;
     assert_eq!(ide.mode(), Mode::Completed, "{:?}", ide.diagnostics);
+    assert!(ide.output().contains(&String::from("resized")));
     Ok(())
 }
