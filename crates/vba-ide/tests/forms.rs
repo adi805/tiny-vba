@@ -42,16 +42,16 @@ fn designer_admits_real_excel_scale_control_counts_and_fails_closed() -> R {
     // must adopt them instead of failing the document budget at 128.
     let mut d = FormDesigner::new(Form::new("BigInput")?)?;
     for n in 0..174_i32 {
-        let left = 8.0 + f32::from(n % 10) * 36.0;
-        let top = 8.0 + f32::from(n / 10) * 24.0;
+        let left = 8.0 + (n % 10) as f32 * 36.0;
+        let top = 8.0 + (n / 10) as f32 * 24.0;
         d.edit(DesignEdit::Add(ControlKind::Label, bounds(left, top)))?;
     }
     assert_eq!(d.form().controls.len(), 174);
     // One past the raised budget still fails closed on the same budget error.
     let mut d = FormDesigner::new(Form::new("OverBudget")?)?;
     for n in 0..512_i32 {
-        let left = 8.0 + f32::from(n % 24) * 30.0;
-        let top = 8.0 + f32::from(n / 24) * 24.0;
+        let left = 8.0 + (n % 24) as f32 * 30.0;
+        let top = 8.0 + (n / 24) as f32 * 24.0;
         d.edit(DesignEdit::Add(ControlKind::Label, bounds(left, top)))?;
     }
     let over = d.edit(DesignEdit::Add(ControlKind::Label, bounds(8.0, 8.0)));
