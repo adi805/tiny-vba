@@ -595,7 +595,7 @@ fn implicit_call_spaced_dot_starts_with_receiver_argument() -> Result<(), Box<dy
     let ExprKind::Apply {
         target: applied,
         arguments: call_args,
-    } = first.value.as_ref().ok_or("first argument value")?.kind
+    } = &first.value.as_ref().ok_or("first argument value")?.kind
     else {
         return Err("first argument apply".into());
     };
