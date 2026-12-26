@@ -607,8 +607,14 @@ fn implicit_call_spaced_dot_starts_with_receiver_argument() -> Result<(), Box<dy
     // An unspaced dot keeps grammar member behavior in the same statement shape.
     let joined = source("Sub Demo()\nWith ws\nTulisTeks.CellS(1, 4)\nEnd With\nEnd Sub\n")?;
     let parsed_joined = parse(&joined, ModuleKind::Standard)?;
-    assert!(parsed_joined.syntax_valid(), "{:?}", parsed_joined.diagnostics);
-    let StatementKind::With { body: joined_body, .. } = &parsed_joined
+    assert!(
+        parsed_joined.syntax_valid(),
+        "{:?}",
+        parsed_joined.diagnostics
+    );
+    let StatementKind::With {
+        body: joined_body, ..
+    } = &parsed_joined
         .module
         .procedures
         .first()
