@@ -4,8 +4,8 @@
   "date": "2026-12-24",
   "local_status": "NOT_RUN",
   "office_observations": "NOT_RUN",
-  "selection_sha256": "ef7e27733f4d4fe490707ea12f647aacf4e6362beb915b1e22ef4dd4faed2266",
-  "runtime_tree_sha256": "99d788885a31dc9b4b6c953cace9f6b0b8eab9c3d1fc0a927de8e6b9fc512661",
+  "selection_sha256": "c51e8d70eca77c3f4eb9a921985180b5c65390cea4074586dacdc8bb375591e0",
+  "runtime_tree_sha256": "80463ceeebcd64298c6f27b5e292c19a99053e6e331755e8d4c60d1faa05b036",
   "evidence_basis": [
     "authored-contract",
     "inherited-mac-oracle"
