@@ -506,6 +506,21 @@ fn preflight(module: &ast::Module, budget: &mut Budget) -> Result<()> {
                         push(&mut pending, (Node::Statement(st), depth + 1), span)?;
                     }
                 }
+                ast::StatementKind::FileOpen { path, number, .. } => {
+                    push(&mut pending, (Node::Expr(path), depth + 1), span)?;
+                    push(&mut pending, (Node::Expr(number), depth + 1), span)?;
+                }
+                ast::StatementKind::FileClose(number) | ast::StatementKind::MkDir(number) => {
+                    push(&mut pending, (Node::Expr(number), depth + 1), span)?;
+                }
+                ast::StatementKind::FilePrint { number, value } => {
+                    push(&mut pending, (Node::Expr(number), depth + 1), span)?;
+                    push(&mut pending, (Node::Expr(value), depth + 1), span)?;
+                }
+                ast::StatementKind::LineInput { number, target } => {
+                    push(&mut pending, (Node::Expr(number), depth + 1), span)?;
+                    push(&mut pending, (Node::Expr(target), depth + 1), span)?;
+                }
                 _ => (),
             },
         }
@@ -4131,6 +4146,98 @@ impl Binder<'_> {
                 }
                 let expression =
                     self.intrinsic_call(vba_values::Intrinsic::Randomize, &arguments, site.span)?;
+                StatementKind::Foreign(expression)
+            }
+            ast::StatementKind::FileOpen { path, mode, number } => {
+                let mode = match mode {
+                    ast::FileOpenMode::Input => "input",
+                    ast::FileOpenMode::Output => "output",
+                    ast::FileOpenMode::Append => "append",
+                };
+                let arguments = [
+                    ast::Argument {
+                        name: None,
+                        value: Some(path.clone()),
+                        span: path.span,
+                    },
+                    ast::Argument {
+                        name: None,
+                        value: Some(ast::Expr::string_literal(site.span, mode)),
+                        span: site.span,
+                    },
+                    ast::Argument {
+                        name: None,
+                        value: Some(number.clone()),
+                        span: number.span,
+                    },
+                ];
+                let expression =
+                    self.intrinsic_call(vba_values::Intrinsic::FileOpen, &arguments, site.span)?;
+                StatementKind::Foreign(expression)
+            }
+            ast::StatementKind::FileClose(number) => {
+                let arguments = [ast::Argument {
+                    name: None,
+                    value: Some(number.clone()),
+                    span: number.span,
+                }];
+                let expression =
+                    self.intrinsic_call(vba_values::Intrinsic::FileClose, &arguments, site.span)?;
+                StatementKind::Foreign(expression)
+            }
+            ast::StatementKind::FilePrint { number, value } => {
+                let arguments = [
+                    ast::Argument {
+                        name: None,
+                        value: Some(number.clone()),
+                        span: number.span,
+                    },
+                    ast::Argument {
+                        name: None,
+                        value: Some(value.clone()),
+                        span: value.span,
+                    },
+                ];
+                let expression =
+                    self.intrinsic_call(vba_values::Intrinsic::FilePrint, &arguments, site.span)?;
+                StatementKind::Foreign(expression)
+            }
+            ast::StatementKind::LineInput { number, target } => {
+                let ast::ExprKind::Name(name) = &target.kind else {
+                    return Err(unsupported("Line Input target", target.span));
+                };
+                let slot = self.slot(name)?;
+                if self
+                    .locals
+                    .get(slot)
+                    .is_none_or(|local| local.receiver || local.kind == ScalarKind::Object)
+                {
+                    return Err(unsupported("Line Input target", target.span));
+                }
+                let arguments = [ast::Argument {
+                    name: None,
+                    value: Some(number.clone()),
+                    span: number.span,
+                }];
+                let value = self.intrinsic_call(
+                    vba_values::Intrinsic::FileLineInput,
+                    &arguments,
+                    site.span,
+                )?;
+                StatementKind::Assign {
+                    slot,
+                    value,
+                    object: false,
+                }
+            }
+            ast::StatementKind::MkDir(path) => {
+                let arguments = [ast::Argument {
+                    name: None,
+                    value: Some(path.clone()),
+                    span: path.span,
+                }];
+                let expression =
+                    self.intrinsic_call(vba_values::Intrinsic::MkDir, &arguments, site.span)?;
                 StatementKind::Foreign(expression)
             }
         };

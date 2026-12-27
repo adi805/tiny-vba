@@ -780,3 +780,108 @@ fn select_case_after_case_else_is_fail_closed() -> Result<(), Box<dyn Error>> {
     assert!(!parsed.syntax_valid());
     Ok(())
 }
+
+#[test]
+fn file_io_statements_parse_with_a_file_number_after_as() -> Result<(), Box<dyn Error>> {
+    // Corpus shape: the `#` in `As #fno` marks a file number, so it must not open a
+    // date literal (which used to fail with "unterminated date literal").
+    let file = source(
+        "Sub Export(fPath As String)\nDim fno As Integer, baris As String\nfno = FreeFile\nOpen fPath For Output As #fno\nPrint #fno, baris\nClose #fno\nEnd Sub\n",
+    )?;
+    let parsed = parse(&file, ModuleKind::Standard)?;
+    assert!(parsed.syntax_valid(), "{:?}", parsed.diagnostics);
+    let body = &parsed.module.procedures.first().ok_or("procedure")?.body;
+    let kinds: Vec<&StatementKind> = body.iter().map(|s| &s.kind).collect();
+    assert!(
+        matches!(kinds.get(2), Some(StatementKind::FileOpen { mode, .. }) if *mode == vba_syntax::FileOpenMode::Output),
+        "{kinds:?}"
+    );
+    assert!(
+        matches!(kinds.get(3), Some(StatementKind::FilePrint { .. })),
+        "{kinds:?}"
+    );
+    assert!(
+        matches!(kinds.get(4), Some(StatementKind::FileClose(_))),
+        "{kinds:?}"
+    );
+    Ok(())
+}
+
+#[test]
+fn line_input_and_mkdir_parse() -> Result<(), Box<dyn Error>> {
+    let file = source(
+        "Sub LoadCsv(folder As String)\nDim fno As Integer, baris As String\nOpen \"in.csv\" For Input As #fno\nLine Input #fno, baris\nClose #fno\nIf Dir(folder, vbDirectory) = \"\" Then MkDir folder\nEnd Sub\n",
+    )?;
+    let parsed = parse(&file, ModuleKind::Standard)?;
+    assert!(parsed.syntax_valid(), "{:?}", parsed.diagnostics);
+    let body = &parsed.module.procedures.first().ok_or("procedure")?.body;
+    assert!(
+        matches!(
+            body.get(2).map(|s| &s.kind),
+            Some(StatementKind::LineInput { .. })
+        ),
+        "line input"
+    );
+    let StatementKind::If { arms, .. } = &body.get(4).ok_or("if")?.kind else {
+        return Err("if".into());
+    };
+    let arm = arms.first().ok_or("arm")?;
+    assert!(
+        matches!(
+            arm.body.first().map(|s| &s.kind),
+            Some(StatementKind::MkDir(_))
+        ),
+        "mkdir"
+    );
+    Ok(())
+}
+
+#[test]
+fn file_number_hash_does_not_swap_a_trailing_string_hash() -> Result<(), Box<dyn Error>> {
+    // `Print #f, "#"` used to scan `#1, ... "` as one date literal because the
+    // scanner looked for the next `#` anywhere on the line.
+    let text = "Sub Dump(f As Integer)\nPrint #f, \"#\" & \"x\"\nClose #f\nEnd Sub\n";
+    let file = source(text)?;
+    let lexed = lex(&file);
+    assert!(lexed.diagnostics.is_empty(), "{:?}", lexed.diagnostics);
+    let rebuilt = lexed
+        .tokens
+        .iter()
+        .map(|t| t.text(&file))
+        .collect::<Result<Vec<_>, _>>()?
+        .concat();
+    assert_eq!(rebuilt, text);
+    let parsed = parse(&file, ModuleKind::Standard)?;
+    assert!(parsed.syntax_valid(), "{:?}", parsed.diagnostics);
+    Ok(())
+}
+
+#[test]
+fn date_literals_still_lex_in_expression_position() -> Result<(), Box<dyn Error>> {
+    let file = source(
+        "Sub Stamp()\nDim t As Date\nt = #3/1/2026#\nIf t > #1/1/2000# Then t = #2/2/2026 10:30:00#\nEnd Sub\n",
+    )?;
+    let parsed = parse(&file, ModuleKind::Standard)?;
+    assert!(parsed.syntax_valid(), "{:?}", parsed.diagnostics);
+    let body = &parsed.module.procedures.first().ok_or("procedure")?.body;
+    let StatementKind::Assign { value, .. } = &body.get(1).ok_or("assign")?.kind else {
+        return Err("assign".into());
+    };
+    assert!(matches!(&value.kind, ExprKind::Date(text) if text == "3/1/2026"));
+    Ok(())
+}
+
+#[test]
+fn file_io_clauses_outside_the_subset_fail_closed() -> Result<(), Box<dyn Error>> {
+    for text in [
+        "Sub A()\nOpen \"x\" For Binary As #1\nEnd Sub\n",
+        "Sub B()\nOpen \"x\" For Output Access Write As #1\nEnd Sub\n",
+        "Sub C()\nPrint \"hi\"\nEnd Sub\n",
+        "Sub D()\nClose\nEnd Sub\n",
+        "Sub E()\nClose #1, #2\nEnd Sub\n",
+    ] {
+        let parsed = parse(&source(text)?, ModuleKind::Standard)?;
+        assert!(!parsed.syntax_valid(), "{text}");
+    }
+    Ok(())
+}

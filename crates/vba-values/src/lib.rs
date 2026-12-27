@@ -634,6 +634,11 @@ pub enum Intrinsic {
     ImeStatus,
     MacId,
     MacScript,
+    FileOpen,
+    FileClose,
+    FilePrint,
+    FileLineInput,
+    MkDir,
 }
 
 /// Whether an intrinsic returns its historical VBA Variant subtype or a fixed
@@ -1131,6 +1136,13 @@ const DIR_PARAMS: &[IntrinsicParameter] =
     &[parameter("pathname", false), parameter("attributes", false)];
 const OPTIONAL_DRIVE_PARAMS: &[IntrinsicParameter] = &[parameter("drive", false)];
 const FILE_NUMBER_PARAMS: &[IntrinsicParameter] = &[parameter("filenumber", true)];
+const FILE_OPEN_PARAMS: &[IntrinsicParameter] = &[
+    parameter("pathname", true),
+    parameter("mode", true),
+    parameter("filenumber", true),
+];
+const FILE_PRINT_PARAMS: &[IntrinsicParameter] =
+    &[parameter("filenumber", true), parameter("output", true)];
 const FILE_ATTR_PARAMS: &[IntrinsicParameter] =
     &[parameter("filenumber", true), parameter("returntype", true)];
 const PATH_PARAMS: &[IntrinsicParameter] = &[parameter("pathname", true)];
@@ -1257,6 +1269,11 @@ const fn descriptor(
             | Intrinsic::ImeStatus
             | Intrinsic::MacId
             | Intrinsic::MacScript
+            | Intrinsic::FileOpen
+            | Intrinsic::FileClose
+            | Intrinsic::FilePrint
+            | Intrinsic::FileLineInput
+            | Intrinsic::MkDir
     ) {
         (8, "intrinsics-m6a-v1")
     } else if matches!(intrinsic, Intrinsic::IIf) {
@@ -1293,6 +1310,8 @@ const fn descriptor(
         | Intrinsic::Timer => 0,
         Intrinsic::CallByName => 3,
         Intrinsic::StrConv => 2,
+        Intrinsic::FileOpen => 3,
+        Intrinsic::FilePrint => 2,
         Intrinsic::GetSetting => 3,
         Intrinsic::GetAllSettings => 2,
         Intrinsic::Dir
@@ -1423,7 +1442,12 @@ const fn descriptor(
             | Intrinsic::GetObject
             | Intrinsic::ImeStatus
             | Intrinsic::MacId
-            | Intrinsic::MacScript => IntrinsicFamily::HostServices,
+            | Intrinsic::MacScript
+            | Intrinsic::FileOpen
+            | Intrinsic::FileClose
+            | Intrinsic::FilePrint
+            | Intrinsic::FileLineInput
+            | Intrinsic::MkDir => IntrinsicFamily::HostServices,
             Intrinsic::Rgb | Intrinsic::QbColor => IntrinsicFamily::Numeric,
             Intrinsic::Rnd | Intrinsic::Randomize => IntrinsicFamily::Numeric,
             Intrinsic::Date
@@ -1543,6 +1567,11 @@ const fn descriptor(
                 | Intrinsic::Seek
                 | Intrinsic::GetSetting
                 | Intrinsic::GetAllSettings
+                | Intrinsic::FileOpen
+                | Intrinsic::FileClose
+                | Intrinsic::FilePrint
+                | Intrinsic::FileLineInput
+                | Intrinsic::MkDir
         ) {
             IntrinsicEffect::HostEffect
         } else if matches!(
@@ -1631,6 +1660,11 @@ const fn descriptor(
                 | Intrinsic::ImeStatus
                 | Intrinsic::MacId
                 | Intrinsic::MacScript
+                | Intrinsic::FileOpen
+                | Intrinsic::FileClose
+                | Intrinsic::FilePrint
+                | Intrinsic::FileLineInput
+                | Intrinsic::MkDir
                 | Intrinsic::DebugPrint
                 | Intrinsic::Rnd
                 | Intrinsic::Randomize
@@ -1784,6 +1818,8 @@ const fn return_variant(intrinsic: Intrinsic) -> IntrinsicReturn {
         I::CreateObject | I::GetObject => R::Fixed(K::Object),
         I::ImeStatus => R::Fixed(K::Integer),
         I::MacScript => R::Fixed(K::String),
+        I::FileLineInput => R::Fixed(K::String),
+        I::FileOpen | I::FileClose | I::FilePrint | I::MkDir => R::Variant,
     }
 }
 
@@ -2244,6 +2280,35 @@ pub const INTRINSIC_DESCRIPTORS: &[IntrinsicDescriptor] = &[
         false,
         "MacScript(script)",
     ),
+    descriptor(
+        Intrinsic::FileOpen,
+        "FileOpen",
+        FILE_OPEN_PARAMS,
+        false,
+        "FileOpen(pathname, mode, filenumber)",
+    ),
+    descriptor(
+        Intrinsic::FileClose,
+        "FileClose",
+        FILE_NUMBER_PARAMS,
+        false,
+        "FileClose(filenumber)",
+    ),
+    descriptor(
+        Intrinsic::FilePrint,
+        "FilePrint",
+        FILE_PRINT_PARAMS,
+        false,
+        "FilePrint(filenumber, output)",
+    ),
+    descriptor(
+        Intrinsic::FileLineInput,
+        "FileLineInput",
+        FILE_NUMBER_PARAMS,
+        false,
+        "FileLineInput(filenumber)",
+    ),
+    descriptor(Intrinsic::MkDir, "MkDir", PATH_PARAMS, false, "MkDir(path)"),
     instr_descriptor(),
     instrrev_descriptor(),
     descriptor(

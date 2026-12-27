@@ -806,6 +806,18 @@ impl Parser<'_> {
                 Some(self.expr(0)?)
             };
             StatementKind::Randomize(number)
+        } else if self.eat("Open") {
+            self.file_open()?
+        } else if self.eat("Close") {
+            self.file_close()?
+        } else if self.eat("Print") {
+            self.file_print()?
+        } else if self.at("Line") && self.look(1, "Input") {
+            self.bump();
+            self.bump();
+            self.line_input()?
+        } else if self.eat("MkDir") {
+            StatementKind::MkDir(self.expr(0)?)
         } else if self.eat("Exit") {
             let kind = if self.eat("Sub") {
                 ExitKind::Sub
@@ -892,6 +904,59 @@ impl Parser<'_> {
             },
             kind,
         })
+    }
+    /// `Open path For <mode> As #number`. Only the plain `Input`, `Output` and
+    /// `Append` modes are supported; access/lock/len clauses fail closed.
+    fn file_open(&mut self) -> PResult<StatementKind> {
+        let path = self.expr(0)?;
+        self.require("For")?;
+        let mode = if self.eat("Input") {
+            FileOpenMode::Input
+        } else if self.eat("Output") {
+            FileOpenMode::Output
+        } else if self.eat("Append") {
+            FileOpenMode::Append
+        } else {
+            return Err(self.unsupported("file open mode"));
+        };
+        self.require("As")?;
+        self.require("#")?;
+        let number = self.expr(0)?;
+        if !self.end() {
+            return Err(self.unsupported("file open clause"));
+        }
+        Ok(StatementKind::FileOpen { path, mode, number })
+    }
+    /// `Close #number`
+    fn file_close(&mut self) -> PResult<StatementKind> {
+        self.require("#")?;
+        let number = self.expr(0)?;
+        if !self.end() {
+            return Err(self.unsupported("multiple file numbers"));
+        }
+        Ok(StatementKind::FileClose(number))
+    }
+    /// `Print #number, value`
+    fn file_print(&mut self) -> PResult<StatementKind> {
+        self.require("#")?;
+        let number = self.expr(0)?;
+        self.require(",")?;
+        let value = self.expr(0)?;
+        if !self.end() {
+            return Err(self.unsupported("Print separator"));
+        }
+        Ok(StatementKind::FilePrint { number, value })
+    }
+    /// `Line Input #number, target`
+    fn line_input(&mut self) -> PResult<StatementKind> {
+        self.require("#")?;
+        let number = self.expr(0)?;
+        self.require(",")?;
+        let target = self.expr(0)?;
+        if !self.end() {
+            return Err(self.unsupported("Line Input target"));
+        }
+        Ok(StatementKind::LineInput { number, target })
     }
     fn if_statement(&mut self, start: Span, mut site: StatementSite) -> PResult<Statement> {
         let condition = self.expr(0)?;

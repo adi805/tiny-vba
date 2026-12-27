@@ -180,6 +180,32 @@ pub enum StatementKind {
     Exit(ExitKind),
     Stop,
     Randomize(Option<Expr>),
+    /// `Open path For <mode> As #number`
+    FileOpen {
+        path: Expr,
+        mode: FileOpenMode,
+        number: Expr,
+    },
+    /// `Close #number`
+    FileClose(Expr),
+    /// `Print #number, value`
+    FilePrint {
+        number: Expr,
+        value: Expr,
+    },
+    /// `Line Input #number, target`
+    LineInput {
+        number: Expr,
+        target: Expr,
+    },
+    /// `MkDir path`
+    MkDir(Expr),
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FileOpenMode {
+    Input,
+    Output,
+    Append,
 }
 #[derive(Clone, Debug)]
 pub struct IfArm {
@@ -281,6 +307,14 @@ impl Expr {
         Self {
             span,
             kind: ExprKind::Number(value.to_string()),
+            depth: 1,
+        }
+    }
+    /// Construct a bounded string literal for source elaboration.
+    pub fn string_literal(span: Span, value: &str) -> Self {
+        Self {
+            span,
+            kind: ExprKind::String(value.to_string()),
             depth: 1,
         }
     }

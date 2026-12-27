@@ -2,7 +2,7 @@ use std::error::Error;
 use vba_diagnostics::{SourceFile, SourceId};
 use vba_semantics::{Expr, ExprKind, Statement, StatementKind, bind};
 use vba_syntax::{ModuleKind, parse};
-use vba_values::{ScalarKind, Value};
+use vba_values::{Intrinsic, ScalarKind, Value};
 fn parsed(text: &str) -> Result<vba_syntax::ParseResult, Box<dyn Error>> {
     Ok(parse(
         &SourceFile::new(SourceId(8), "binding.bas".into(), text.into())?,
@@ -376,7 +376,6 @@ fn msgbox_and_doevents_bind_as_call_statements_after_project_declarations()
             _ => None,
         })
         .collect::<Vec<_>>();
-    use vba_values::Intrinsic;
     assert_eq!(
         functions,
         [
@@ -497,5 +496,63 @@ fn do_loop_and_longptr_declare_bind() -> Result<(), Box<dyn Error>> {
         })
         .ok_or("Do")?;
     assert!(matches!(do_stmt, vba_syntax::DoKind::While));
+    Ok(())
+}
+
+#[test]
+fn file_io_statements_bind_to_the_host_intrinsic_family() -> Result<(), Box<dyn Error>> {
+    // Task 9: `Open ... As #n`, `Close #n`, `Print #n, ...`, `Line Input #n, var`
+    // and `MkDir path` bind as host effects, so a host without a binding fails
+    // closed at runtime instead of silently dropping the write.
+    let p = bind(
+        &[parsed(
+            "Sub Export(ByVal fPath As String)\nDim fno As Integer, baris As String\nOpen fPath For Output As #fno\nPrint #fno, baris\nClose #fno\nLine Input #fno, baris\nMkDir fPath\nEnd Sub",
+        )?],
+        "Export",
+    )?;
+    let body = &p.procedures.first().ok_or("procedure")?.body;
+    let mut functions = Vec::new();
+    for statement in body {
+        match &statement.kind {
+            StatementKind::Foreign(Expr {
+                kind:
+                    ExprKind::Intrinsic {
+                        function,
+                        arguments,
+                        ..
+                    },
+                ..
+            }) => functions.push((*function, arguments.len())),
+            StatementKind::Assign { value, .. } => {
+                let ExprKind::Intrinsic { function, .. } = &value.kind else {
+                    return Err("line input value".into());
+                };
+                functions.push((*function, 1));
+            }
+            _ => (),
+        }
+    }
+    assert_eq!(
+        functions,
+        [
+            (Intrinsic::FileOpen, 3),
+            (Intrinsic::FilePrint, 2),
+            (Intrinsic::FileClose, 1),
+            (Intrinsic::FileLineInput, 1),
+            (Intrinsic::MkDir, 1),
+        ]
+    );
+    Ok(())
+}
+
+#[test]
+fn line_input_target_outside_the_subset_fails_closed() -> Result<(), Box<dyn Error>> {
+    let error = bind(
+        &[parsed(
+            "Sub LoadLine(ByVal fno As Integer)\nDim ws As Object\nLine Input #fno, ws.Cells(1, 1)\nEnd Sub",
+        )?],
+        "LoadLine",
+    );
+    assert!(error.is_err());
     Ok(())
 }

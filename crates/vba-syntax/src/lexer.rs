@@ -117,6 +117,42 @@ impl Scanner<'_> {
             self.bump();
         }
     }
+    /// True when a `#` at the cursor opens a date literal. In VBA a `#` is a
+    /// date delimiter only in an expression position; after a keyword that
+    /// takes a file number (`As`, `Close`, `Print`, `Line Input`) it is the
+    /// file-number marker instead.
+    fn date_literal_allowed(&self) -> bool {
+        let Some(token) = self.tokens.iter().rev().find(|t| !t.is_trivia()) else {
+            return true;
+        };
+        let text = token.text(self.source).unwrap_or_default();
+        match token.kind {
+            TokenKind::Newline => true,
+            TokenKind::Symbol => !matches!(text, ")" | "#"),
+            TokenKind::Word => matches!(
+                text.to_ascii_lowercase().as_str(),
+                "then"
+                    | "else"
+                    | "elseif"
+                    | "and"
+                    | "or"
+                    | "not"
+                    | "xor"
+                    | "eqv"
+                    | "imp"
+                    | "mod"
+                    | "is"
+                    | "like"
+                    | "to"
+                    | "step"
+                    | "case"
+                    | "while"
+                    | "until"
+                    | "return"
+            ),
+            _ => false,
+        }
+    }
     /// True when no significant token precedes the cursor on the current line,
     /// so a `#` here can only start a conditional-compilation directive.
     fn at_line_start(&self) -> bool {
@@ -260,6 +296,13 @@ impl Scanner<'_> {
                     self.conditional_directive();
                 }
                 '#' => {
+                    if !self.date_literal_allowed() {
+                        // `As #1`, `Close #1`, `Print #1`, `Line Input #1`: the
+                        // `#` marks a file number, not a date literal.
+                        self.bump();
+                        self.emit(TokenKind::Symbol, start);
+                        continue;
+                    }
                     self.bump();
                     let mut closed = false;
                     while let Some(ch) = self.peek() {
