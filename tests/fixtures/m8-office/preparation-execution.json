@@ -187,6 +187,6 @@
     "Product/dependency trees, shipping host pins and original M7A/M8 receipts are unchanged.",
     "No new remote Windows/macOS or visual comparison claim; existing receipts retain their original scope."
   ],
-  "runtime_tree_sha256": "80463ceeebcd64298c6f27b5e292c19a99053e6e331755e8d4c60d1faa05b036",
+  "runtime_tree_sha256": "47caa5aa55ba11c78c6da920e878b1f02a65b02ce2b71ba81ffce95922ebcf15",
   "selection_sha256": "64f2282f957132beb9720d35333c9da82573fbc7fa08665c0b0955fa63dca90b"
 }
