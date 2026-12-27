@@ -63,7 +63,7 @@ Numeric widths/coercion and runtime strings belong to later layers. Some unsuppo
 reports a syntax error when it reaches an unsupported suffix/form; no diagnostics means
 accepted syntax only within this documented subset.
 
-Bounds: 1 MiB source, 65,536 tokens including EOF, 32 diagnostics, 64 parser nesting levels
+Bounds: 1 MiB source, 262,144 tokens including EOF, 32 diagnostics, 64 parser nesting levels
 and 64 AST expression depth, 128 bytes per identifier, 256 arguments per call. Parser nesting
 counts helper/control/expression recursion, so the practical control nesting limit is smaller
 than 64. Budget failures report VBA0102; lexical failures VBA0100; syntax failures VBA0101;

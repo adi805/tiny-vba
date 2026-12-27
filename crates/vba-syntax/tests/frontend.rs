@@ -323,7 +323,7 @@ fn nesting_tokens_and_recovery_have_hard_limits() -> Result<(), Box<dyn Error>> 
     let parsed = parse(&source(&blocks)?, ModuleKind::Standard)?;
     assert!(!parsed.syntax_valid());
     assert!(parsed.diagnostics.iter().any(|d| d.code == "VBA0102"));
-    let lexed = lex(&source(&"x ".repeat(40_000))?);
+    let lexed = lex(&source(&"x ".repeat(140_000))?);
     assert!(lexed.tokens.len() <= vba_syntax::MAX_TOKENS);
     assert!(lexed.diagnostics.iter().any(|d| d.code == "VBA0102"));
     let parsed = parse(
@@ -331,6 +331,17 @@ fn nesting_tokens_and_recovery_have_hard_limits() -> Result<(), Box<dyn Error>> 
         ModuleKind::Standard,
     )?;
     assert_eq!(parsed.diagnostics.len(), vba_syntax::MAX_DIAGNOSTICS);
+    Ok(())
+}
+
+#[test]
+fn token_budget_admits_modules_within_the_source_cap() -> Result<(), Box<dyn Error>> {
+    // A 1 MiB module is legal source; its dense statements must stay parseable.
+    // Corpus module modBeranda.bas (~338 KB) lexes to roughly 88k tokens.
+    let body = "x = 1\n".repeat(20_000);
+    let text = format!("Sub Demo()\n{body}End Sub\n");
+    let parsed = parse(&source(&text)?, ModuleKind::Standard)?;
+    assert!(parsed.syntax_valid(), "{:?}", parsed.diagnostics);
     Ok(())
 }
 
