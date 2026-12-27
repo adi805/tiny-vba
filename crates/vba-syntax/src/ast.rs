@@ -222,6 +222,11 @@ pub enum StatementKind {
         number: Expr,
         value: Expr,
     },
+    /// `Write #number, value`
+    FileWrite {
+        number: Expr,
+        value: Expr,
+    },
     /// `Line Input #number, target`
     LineInput {
         number: Expr,

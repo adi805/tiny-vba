@@ -501,12 +501,12 @@ fn do_loop_and_longptr_declare_bind() -> Result<(), Box<dyn Error>> {
 
 #[test]
 fn file_io_statements_bind_to_the_host_intrinsic_family() -> Result<(), Box<dyn Error>> {
-    // Task 9: `Open ... As #n`, `Close #n`, `Print #n, ...`, `Line Input #n, var`
+    // Task 9: `Open ... As #n`, `Close #n`, `Print #n, ...`, `Write #n, ...`, `Line Input #n, var`
     // and `MkDir path` bind as host effects, so a host without a binding fails
     // closed at runtime instead of silently dropping the write.
     let p = bind(
         &[parsed(
-            "Sub Export(ByVal fPath As String)\nDim fno As Integer, baris As String\nOpen fPath For Output As #fno\nPrint #fno, baris\nClose #fno\nLine Input #fno, baris\nMkDir fPath\nEnd Sub",
+            "Sub Export(ByVal fPath As String)\nDim fno As Integer, baris As String\nOpen fPath For Output As #fno\nPrint #fno, baris\nWrite #fno, baris\nClose #fno\nLine Input #fno, baris\nMkDir fPath\nEnd Sub",
         )?],
         "Export",
     )?;
@@ -537,6 +537,7 @@ fn file_io_statements_bind_to_the_host_intrinsic_family() -> Result<(), Box<dyn 
         [
             (Intrinsic::FileOpen, 3),
             (Intrinsic::FilePrint, 2),
+            (Intrinsic::FileWrite, 2),
             (Intrinsic::FileClose, 1),
             (Intrinsic::FileLineInput, 1),
             (Intrinsic::MkDir, 1),

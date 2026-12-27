@@ -637,6 +637,7 @@ pub enum Intrinsic {
     FileOpen,
     FileClose,
     FilePrint,
+    FileWrite,
     FileLineInput,
     MkDir,
 }
@@ -1272,6 +1273,7 @@ const fn descriptor(
             | Intrinsic::FileOpen
             | Intrinsic::FileClose
             | Intrinsic::FilePrint
+            | Intrinsic::FileWrite
             | Intrinsic::FileLineInput
             | Intrinsic::MkDir
     ) {
@@ -1311,7 +1313,7 @@ const fn descriptor(
         Intrinsic::CallByName => 3,
         Intrinsic::StrConv => 2,
         Intrinsic::FileOpen => 3,
-        Intrinsic::FilePrint => 2,
+        Intrinsic::FilePrint | Intrinsic::FileWrite => 2,
         Intrinsic::GetSetting => 3,
         Intrinsic::GetAllSettings => 2,
         Intrinsic::Dir
@@ -1446,6 +1448,7 @@ const fn descriptor(
             | Intrinsic::FileOpen
             | Intrinsic::FileClose
             | Intrinsic::FilePrint
+            | Intrinsic::FileWrite
             | Intrinsic::FileLineInput
             | Intrinsic::MkDir => IntrinsicFamily::HostServices,
             Intrinsic::Rgb | Intrinsic::QbColor => IntrinsicFamily::Numeric,
@@ -1819,7 +1822,7 @@ const fn return_variant(intrinsic: Intrinsic) -> IntrinsicReturn {
         I::ImeStatus => R::Fixed(K::Integer),
         I::MacScript => R::Fixed(K::String),
         I::FileLineInput => R::Fixed(K::String),
-        I::FileOpen | I::FileClose | I::FilePrint | I::MkDir => R::Variant,
+        I::FileOpen | I::FileClose | I::FilePrint | I::FileWrite | I::MkDir => R::Variant,
     }
 }
 
@@ -2300,6 +2303,13 @@ pub const INTRINSIC_DESCRIPTORS: &[IntrinsicDescriptor] = &[
         FILE_PRINT_PARAMS,
         false,
         "FilePrint(filenumber, output)",
+    ),
+    descriptor(
+        Intrinsic::FileWrite,
+        "FileWrite",
+        FILE_PRINT_PARAMS,
+        false,
+        "FileWrite(filenumber, output)",
     ),
     descriptor(
         Intrinsic::FileLineInput,

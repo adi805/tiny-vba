@@ -893,6 +893,8 @@ impl Parser<'_> {
             self.file_close()?
         } else if self.eat("Print") {
             self.file_print()?
+        } else if self.eat("Write") {
+            self.file_write()?
         } else if self.at("Line") && self.look(1, "Input") {
             self.bump();
             self.bump();
@@ -1029,6 +1031,17 @@ impl Parser<'_> {
             return Err(self.unsupported("Print separator"));
         }
         Ok(StatementKind::FilePrint { number, value })
+    }
+    /// `Write #number, value`
+    fn file_write(&mut self) -> PResult<StatementKind> {
+        self.require("#")?;
+        let number = self.expr(0)?;
+        self.require(",")?;
+        let value = self.expr(0)?;
+        if !self.end() {
+            return Err(self.unsupported("Write separator"));
+        }
+        Ok(StatementKind::FileWrite { number, value })
     }
     /// `Line Input #number, target`
     fn line_input(&mut self) -> PResult<StatementKind> {

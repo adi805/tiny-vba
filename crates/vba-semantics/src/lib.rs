@@ -513,7 +513,8 @@ fn preflight(module: &ast::Module, budget: &mut Budget) -> Result<()> {
                 ast::StatementKind::FileClose(number) | ast::StatementKind::MkDir(number) => {
                     push(&mut pending, (Node::Expr(number), depth + 1), span)?;
                 }
-                ast::StatementKind::FilePrint { number, value } => {
+                ast::StatementKind::FilePrint { number, value }
+                | ast::StatementKind::FileWrite { number, value } => {
                     push(&mut pending, (Node::Expr(number), depth + 1), span)?;
                     push(&mut pending, (Node::Expr(value), depth + 1), span)?;
                 }
@@ -4193,7 +4194,8 @@ impl Binder<'_> {
                     self.intrinsic_call(vba_values::Intrinsic::FileClose, &arguments, site.span)?;
                 StatementKind::Foreign(expression)
             }
-            ast::StatementKind::FilePrint { number, value } => {
+            ast::StatementKind::FilePrint { number, value }
+            | ast::StatementKind::FileWrite { number, value } => {
                 let arguments = [
                     ast::Argument {
                         name: None,
@@ -4206,8 +4208,15 @@ impl Binder<'_> {
                         span: value.span,
                     },
                 ];
-                let expression =
-                    self.intrinsic_call(vba_values::Intrinsic::FilePrint, &arguments, site.span)?;
+                let expression = self.intrinsic_call(
+                    if matches!(statement.kind, ast::StatementKind::FileWrite { .. }) {
+                        vba_values::Intrinsic::FileWrite
+                    } else {
+                        vba_values::Intrinsic::FilePrint
+                    },
+                    &arguments,
+                    site.span,
+                )?;
                 StatementKind::Foreign(expression)
             }
             ast::StatementKind::LineInput { number, target } => {

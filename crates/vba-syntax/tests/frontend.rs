@@ -898,6 +898,22 @@ fn file_number_hash_does_not_swap_a_trailing_string_hash() -> Result<(), Box<dyn
 }
 
 #[test]
+fn write_file_statement_parses_with_a_file_number_after_hash() -> Result<(), Box<dyn Error>> {
+    let file = source("Sub Export(fno As Integer, value As String)\nWrite #fno, value\nEnd Sub\n")?;
+    let parsed = parse(&file, ModuleKind::Standard)?;
+    assert!(parsed.syntax_valid(), "{:?}", parsed.diagnostics);
+    let body = &parsed.module.procedures.first().ok_or("procedure")?.body;
+    assert!(
+        matches!(
+            body.first().map(|s| &s.kind),
+            Some(StatementKind::FileWrite { .. })
+        ),
+        "{body:?}"
+    );
+    Ok(())
+}
+
+#[test]
 fn date_literals_still_lex_in_expression_position() -> Result<(), Box<dyn Error>> {
     let file = source(
         "Sub Stamp()\nDim t As Date\nt = #3/1/2026#\nIf t > #1/1/2000# Then t = #2/2/2026 10:30:00#\nEnd Sub\n",
