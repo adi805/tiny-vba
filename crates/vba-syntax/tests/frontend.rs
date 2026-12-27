@@ -885,3 +885,97 @@ fn file_io_clauses_outside_the_subset_fail_closed() -> Result<(), Box<dyn Error>
     }
     Ok(())
 }
+
+#[test]
+fn record_type_declaration_keeps_visibility_fields_and_order() -> Result<(), Box<dyn Error>> {
+    let file = source(
+        "Public Type TPeserta\nNik As String\nBatas(1 To 3) As Long\nAktif As Boolean\nEnd Type\nSub Demo()\nDim p As TPeserta\nEnd Sub\n",
+    )?;
+    let parsed = parse(&file, ModuleKind::Standard)?;
+    assert!(parsed.syntax_valid(), "{:?}", parsed.diagnostics);
+    let record = parsed.module.types.first().ok_or("record type")?;
+    assert!(matches!(record.visibility, vba_syntax::Visibility::Public));
+    assert_eq!(record.name.spelling, "TPeserta");
+    let fields: Vec<&str> = record
+        .fields
+        .iter()
+        .map(|f| f.name.spelling.as_str())
+        .collect();
+    assert_eq!(fields, ["Nik", "Batas", "Aktif"]);
+    let nik = record.fields.first().ok_or("nik")?;
+    assert_eq!(nik.ty.spelling, "String");
+    assert!(nik.dimensions.is_none());
+    let batas = record.fields.get(1).ok_or("batas")?;
+    assert_eq!(batas.dimensions.as_ref().map(|d| d.len()), Some(1));
+    let aktif = record.fields.get(2).ok_or("aktif")?;
+    assert_eq!(aktif.ty.spelling, "Boolean");
+    let body = &parsed.module.procedures.first().ok_or("procedure")?.body;
+    let StatementKind::Declare(declarations) = &body.first().ok_or("declare")?.kind else {
+        return Err("local declaration".into());
+    };
+    assert_eq!(
+        declarations
+            .first()
+            .ok_or("declaration")?
+            .ty
+            .as_ref()
+            .ok_or("type")?
+            .spelling,
+        "TPeserta"
+    );
+    Ok(())
+}
+
+#[test]
+fn private_record_type_defaults_and_empty_field_list_fail_closed() -> Result<(), Box<dyn Error>> {
+    let private = parse(
+        &source("Private Type TItem\nId As Long\nEnd Type\nSub A()\nEnd Sub\n")?,
+        ModuleKind::Standard,
+    )?;
+    assert!(private.syntax_valid(), "{:?}", private.diagnostics);
+    assert!(matches!(
+        private.module.types.first().ok_or("record")?.visibility,
+        vba_syntax::Visibility::Private
+    ));
+    for text in [
+        "Type T\nEnd Type\nSub A()\nEnd Sub\n",
+        "Type T\nCount\nEnd Type\nSub A()\nEnd Sub\n",
+        "Type T\nId As Long\nSub A()\nEnd Sub\n",
+        "Sub A()\nType T\nId As Long\nEnd Type\nEnd Sub\n",
+    ] {
+        let parsed = parse(&source(text)?, ModuleKind::Standard)?;
+        assert!(!parsed.syntax_valid(), "{text}");
+    }
+    Ok(())
+}
+
+#[test]
+fn function_array_result_suffix_sets_result_array_flag() -> Result<(), Box<dyn Error>> {
+    let file = source(
+        "Function Items() As String()\nEnd Function\nFunction One() As Long\nEnd Function\nSub Plain()\nEnd Sub\n",
+    )?;
+    let parsed = parse(&file, ModuleKind::Standard)?;
+    assert!(parsed.syntax_valid(), "{:?}", parsed.diagnostics);
+    let items = parsed.module.procedures.first().ok_or("items")?;
+    assert_eq!(items.result_type.as_ref().ok_or("type")?.spelling, "String");
+    assert!(items.result_array);
+    let one = parsed.module.procedures.get(1).ok_or("one")?;
+    assert_eq!(one.result_type.as_ref().ok_or("type")?.spelling, "Long");
+    assert!(!one.result_array);
+    let plain = parsed.module.procedures.get(2).ok_or("plain")?;
+    assert!(plain.result_type.is_none());
+    assert!(!plain.result_array);
+    Ok(())
+}
+
+#[test]
+fn record_field_type_suffix_array_is_fail_closed() -> Result<(), Box<dyn Error>> {
+    for text in [
+        "Type T\nId As Long()\nEnd Type\nSub A()\nEnd Sub\n",
+        "Sub A()\nDim x As Long()\nEnd Sub\n",
+    ] {
+        let parsed = parse(&source(text)?, ModuleKind::Standard)?;
+        assert!(!parsed.syntax_valid(), "{text}");
+    }
+    Ok(())
+}

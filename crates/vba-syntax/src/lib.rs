@@ -12,4 +12,5 @@ pub use parser::{ParseResult, parse};
 
 pub const MAX_TOKENS: usize = 65_536;
 pub const MAX_NESTING: usize = 64;
+pub const MAX_RECORD_FIELDS: usize = 64;
 pub const MAX_DIAGNOSTICS: usize = 32;

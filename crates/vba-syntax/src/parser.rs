@@ -45,6 +45,7 @@ pub fn parse(source: &SourceFile, kind: ModuleKind) -> PResult<ParseResult> {
         export_header: None,
         options: Vec::new(),
         declarations: Vec::new(),
+        types: Vec::new(),
         procedures: Vec::new(),
     };
     // Lexical failures retain the lossless token stream, without claiming a valid recovered AST.
@@ -252,11 +253,16 @@ impl Parser<'_> {
         Ok(Expr { span, kind, depth })
     }
     fn ty(&mut self) -> PResult<Option<Name>> {
-        self.type_clause(false).map(|(ty, _)| ty)
+        self.type_clause(false, false).map(|clause| clause.name)
     }
-    fn type_clause(&mut self, allow_new: bool) -> PResult<(Option<Name>, bool)> {
+    /// `As <Type>` for a function result. Unlike a variable declaration, VBA lets a
+    /// function return `As Type()`, an array of the named type.
+    fn result_type(&mut self) -> PResult<TypeClause> {
+        self.type_clause(false, true)
+    }
+    fn type_clause(&mut self, allow_new: bool, allow_array: bool) -> PResult<TypeClause> {
         if !self.eat("As") {
-            return Ok((None, false));
+            return Ok(TypeClause::default());
         }
         let auto_new = self.eat("New");
         if auto_new && !allow_new {
@@ -269,10 +275,24 @@ impl Parser<'_> {
             name.spelling.push_str(&member.spelling);
             name.span = self.source.span(name.span.start(), member.span.end())?;
         }
-        if self.at(".") || self.at("*") || self.at("(") {
+        if self.at(".") || self.at("*") {
             return Err(self.unsupported("deeply qualified, fixed-length or array type"));
         }
-        Ok((Some(name), auto_new))
+        let array = if self.at("(") {
+            if !allow_array {
+                return Err(self.unsupported("deeply qualified, fixed-length or array type"));
+            }
+            self.require("(")?;
+            self.require(")")?;
+            true
+        } else {
+            false
+        };
+        Ok(TypeClause {
+            name: Some(name),
+            auto_new,
+            array,
+        })
     }
     fn visibility(&mut self) -> Visibility {
         if self.eat("Public") {
@@ -392,8 +412,13 @@ impl Parser<'_> {
             module.declarations.extend(declarations);
             return Ok(());
         }
+        if self.at("Type") {
+            let record = self.record_type(visibility, declaration_start)?;
+            module.types.push(record);
+            return Ok(());
+        }
         if visibility != Visibility::Default {
-            if self.at("Property") || self.at("Event") || self.at("Type") || self.at("Enum") {
+            if self.at("Property") || self.at("Event") || self.at("Enum") {
                 return Err(self.unsupported("declaration kind"));
             }
             let declarations = self.declarations(visibility, false)?;
@@ -402,6 +427,58 @@ impl Parser<'_> {
             return Ok(());
         }
         Err(self.unsupported("module declaration"))
+    }
+    /// `[Public|Private] Type Name` … `End Type`. Fields are scalar or array
+    /// declarations with an explicit type; a record with no fields is rejected
+    /// because Office refuses to compile one, and an empty record would silently
+    /// become a zero-sized value in the binder.
+    fn record_type(
+        &mut self,
+        visibility: Visibility,
+        declaration_start: Span,
+    ) -> PResult<RecordType> {
+        self.require("Type")?;
+        let name = self.name()?;
+        self.boundary()?;
+        self.separators();
+        let mut fields = Vec::new();
+        while !self.end() && !self.at("End") {
+            if fields.len() >= MAX_RECORD_FIELDS {
+                return Err(Diagnostic::new("VBA0102", "record field budget exceeded")
+                    .at(self.token().span));
+            }
+            let start = self.token().span;
+            let field = self.name()?;
+            let dimensions = if self.eat("(") {
+                Some(self.dimensions()?)
+            } else {
+                None
+            };
+            let Some(ty) = self.ty()? else {
+                return Err(Diagnostic::new("VBA0101", "record field requires a type").at(start));
+            };
+            self.boundary()?;
+            self.separators();
+            fields.push(RecordField {
+                name: field,
+                dimensions,
+                ty,
+                span: self.span(start)?,
+            });
+        }
+        self.require("End")?;
+        self.require("Type")?;
+        if fields.is_empty() {
+            return Err(Diagnostic::new("VBA0101", "empty user-defined type").at(name.span));
+        }
+        let span = self.span(declaration_start)?;
+        self.boundary()?;
+        Ok(RecordType {
+            visibility,
+            name,
+            fields,
+            span,
+        })
     }
     fn metadata_boundary(&mut self) -> PResult<()> {
         if self.token().kind == TokenKind::Newline {
@@ -494,7 +571,8 @@ impl Parser<'_> {
             } else {
                 None
             };
-            let (ty, auto_new) = self.type_clause(true)?;
+            let clause = self.type_clause(true, false)?;
+            let (ty, auto_new) = (clause.name, clause.auto_new);
             if auto_new && (constant || with_events) {
                 return Err(self.error("As New cannot be combined with Const or WithEvents"));
             }
@@ -578,11 +656,12 @@ impl Parser<'_> {
             return Err(self.error("expected ("));
         }
         let parameters = self.parameter_list(parenthesized)?;
-        let result_type = if kind == ProcedureKind::Function {
-            self.ty()?
+        let result = if kind == ProcedureKind::Function {
+            self.result_type()?
         } else {
-            None
+            TypeClause::default()
         };
+        let (result_type, result_array) = (result.name, result.array);
         self.boundary()?;
         if event {
             let span = self.span(declaration_start)?;
@@ -595,6 +674,7 @@ impl Parser<'_> {
                 visibility,
                 parameters,
                 result_type,
+                result_array,
                 body: Vec::new(),
                 external: None,
                 span,
@@ -638,6 +718,7 @@ impl Parser<'_> {
             visibility,
             parameters,
             result_type,
+            result_array,
             body,
             external: None,
             span,
@@ -1314,6 +1395,7 @@ impl Parser<'_> {
             visibility,
             parameters,
             result_type,
+            result_array: false,
             body: Vec::new(),
             external: Some(ExternalDeclare {
                 ptr_safe,

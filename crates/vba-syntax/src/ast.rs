@@ -18,7 +18,34 @@ pub struct Module {
     pub export_header: Option<Span>,
     pub options: Vec<ModuleOption>,
     pub declarations: Vec<Declaration>,
+    /// Module-level `Type ... End Type` records, in source order.
+    pub types: Vec<RecordType>,
     pub procedures: Vec<Procedure>,
+}
+/// Outcome of an `As` clause: the nominal type plus the modifiers attached to it.
+#[derive(Clone, Debug, Default)]
+pub struct TypeClause {
+    pub name: Option<Name>,
+    pub auto_new: bool,
+    /// The VBA `As Type()` suffix: an array of the named type, not the type itself.
+    pub array: bool,
+}
+/// One field of a user-defined type: `nik As String`, `batas(1 To 3) As Long`.
+#[derive(Clone, Debug)]
+pub struct RecordField {
+    pub name: Name,
+    pub dimensions: Option<Vec<(Expr, Expr)>>,
+    pub ty: Name,
+    pub span: Span,
+}
+/// A module-level user-defined type. Field order is semantic: VBA copies and
+/// initializes records field-wise, and Office exposes that order.
+#[derive(Clone, Debug)]
+pub struct RecordType {
+    pub visibility: Visibility,
+    pub name: Name,
+    pub fields: Vec<RecordField>,
+    pub span: Span,
 }
 #[derive(Clone, Debug)]
 pub struct Name {
@@ -77,6 +104,8 @@ pub struct Procedure {
     pub visibility: Visibility,
     pub parameters: Vec<Parameter>,
     pub result_type: Option<Name>,
+    /// True when the result is declared `As Type()`: an array of the type.
+    pub result_array: bool,
     pub body: Vec<Statement>,
     /// Set for module-level `Declare` procedures: M1 compiles them as no-op
     /// bodies returning the type default; external libraries are not loaded.
