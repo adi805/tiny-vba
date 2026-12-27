@@ -254,7 +254,7 @@ pub enum StatementKind {
         next: ast::StatementSite,
     },
     Do {
-        condition: Expr,
+        condition: Option<Expr>,
         body: Vec<Statement>,
         kind: ast::DoKind,
         end: ast::StatementSite,
@@ -1305,6 +1305,7 @@ pub fn bind_with_generated_code(
             references,
             root_slots: BTreeMap::new(),
             loop_depth: 0,
+            do_depth: 0,
             loop_controls: BTreeSet::new(),
             classes: &classes,
             with_stack: Vec::new(),
@@ -1532,6 +1533,9 @@ struct Binder<'a> {
     references: &'a vba_foreign::ReferenceSet,
     root_slots: BTreeMap<String, usize>,
     loop_depth: usize,
+    /// Nesting depth of `Do` loops, tracked separately from `loop_depth` so
+    /// `Exit Do` is only accepted inside a `Do` body.
+    do_depth: usize,
     loop_controls: BTreeSet<usize>,
     /// Innermost-first stack of hidden `With` receiver slots.
     with_stack: Vec<usize>,
@@ -4107,10 +4111,13 @@ impl Binder<'_> {
                 }
             }
             ast::StatementKind::Do(loop_) => {
-                let condition = self.value_expr(&loop_.condition)?;
-                self.loop_depth += 1;
+                let condition = match &loop_.condition {
+                    Some(condition) => Some(self.value_expr(condition)?),
+                    None => None,
+                };
+                self.do_depth += 1;
                 let body = self.block(&loop_.body);
-                self.loop_depth -= 1;
+                self.do_depth -= 1;
                 StatementKind::Do {
                     condition,
                     body: body?,
@@ -4122,6 +4129,7 @@ impl Binder<'_> {
                 let valid = match exit {
                     ast::ExitKind::Property => self.signature.property.is_some(),
                     ast::ExitKind::For => self.loop_depth > 0,
+                    ast::ExitKind::Do => self.do_depth > 0,
                     ast::ExitKind::Sub => self.signature.kind == ast::ProcedureKind::Sub,
                     ast::ExitKind::Function => self.signature.kind == ast::ProcedureKind::Function,
                 };

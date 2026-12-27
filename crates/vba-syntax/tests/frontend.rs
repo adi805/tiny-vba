@@ -1,6 +1,6 @@
 use std::{error::Error, fs, path::Path};
 use vba_diagnostics::{SourceFile, SourceId};
-use vba_syntax::{DoKind, ExprKind, ModuleKind, StatementKind, TokenKind, lex, parse};
+use vba_syntax::{DoKind, ExitKind, ExprKind, ModuleKind, StatementKind, TokenKind, lex, parse};
 
 fn source(text: &str) -> Result<SourceFile, vba_diagnostics::Diagnostic> {
     SourceFile::new(SourceId(41), "test.bas".into(), text.into())
@@ -690,7 +690,37 @@ fn do_loop_until_and_nested_do_terminators_parse() -> Result<(), Box<dyn Error>>
 }
 
 #[test]
-fn bare_do_without_condition_or_loop_is_fail_closed() -> Result<(), Box<dyn Error>> {
+fn bare_do_loop_parses_as_forever_and_exit_do_is_recognized() -> Result<(), Box<dyn Error>> {
+    let file =
+        source("Sub Demo()\nDim i As Long\nDo\ni = i + 1\nIf i > 3 Then Exit Do\nLoop\nEnd Sub\n")?;
+    let parsed = parse(&file, ModuleKind::Standard)?;
+    assert!(parsed.syntax_valid(), "{:?}", parsed.diagnostics);
+    let procedure = parsed.module.procedures.first().ok_or("procedure")?;
+    let StatementKind::Do(loop_) = &procedure.body.last().ok_or("Do")?.kind else {
+        return Err("Do".into());
+    };
+    assert!(matches!(loop_.kind, DoKind::Forever));
+    assert!(loop_.condition.is_none());
+    assert_eq!(file.slice(loop_.end.span)?, "Loop");
+    assert_eq!(loop_.body.len(), 2);
+    let StatementKind::If {
+        single_line: true,
+        arms,
+        ..
+    } = &loop_.body.last().ok_or("if")?.kind
+    else {
+        return Err("if".into());
+    };
+    let StatementKind::Exit(exit) = &arms.first().ok_or("arm")?.body.first().ok_or("exit")?.kind
+    else {
+        return Err("exit".into());
+    };
+    assert!(matches!(exit, ExitKind::Do));
+    Ok(())
+}
+
+#[test]
+fn bare_do_without_loop_terminator_is_fail_closed() -> Result<(), Box<dyn Error>> {
     let file = source("Sub Demo()\nx = 1\nDo\nEnd Sub\n")?;
     let parsed = parse(&file, ModuleKind::Standard)?;
     assert!(!parsed.syntax_valid());

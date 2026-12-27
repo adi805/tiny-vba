@@ -305,7 +305,7 @@ pub fn compile_modules(
         let exit = builder.block(procedure.end, ir::SiteRole::SyntheticExit, false)?;
         builder.emit(exit, ir::Instruction::Return)?;
         builder.record(&procedure.body)?;
-        let entry = builder.sequence(&procedure.body, exit, None, exit)?;
+        let entry = builder.sequence(&procedure.body, exit, LoopExits::default(), exit)?;
         push(&mut procedures, builder.finish(procedure, entry)?)?;
     }
     drop(raw_keys);
@@ -583,6 +583,17 @@ struct Block {
     code: Vec<ir::Instruction>,
     calls: Vec<(usize, ir::CallSite)>,
     foreign: Vec<(usize, ir::ForeignSite)>,
+}
+/// Loop exit targets visible to the statement being lowered.
+///
+/// `for_exit` is the continuation of the innermost enclosing `For`/`For Each`,
+/// `do_exit` the continuation of the innermost enclosing `Do`. They are
+/// threaded separately so nested loops shadow the right target for `Exit For`
+/// and `Exit Do` instead of collapsing both into one slot.
+#[derive(Clone, Copy, Default)]
+struct LoopExits {
+    for_exit: Option<usize>,
+    do_exit: Option<usize>,
 }
 struct Builder<'a> {
     retain_standard_defaults: bool,
@@ -1425,12 +1436,12 @@ impl Builder<'_> {
         &mut self,
         body: &[bound::Statement],
         next: usize,
-        loop_exit: Option<usize>,
+        exits: LoopExits,
         exit: usize,
     ) -> Result<usize> {
         let mut next = next;
         for statement in body.iter().rev() {
-            let entry = self.lower(statement, next, loop_exit, exit)?;
+            let entry = self.lower(statement, next, exits, exit)?;
             self.blocks
                 .get_mut(entry)
                 .ok_or_else(|| error("resume block"))?
@@ -1443,7 +1454,7 @@ impl Builder<'_> {
         &mut self,
         statement: &bound::Statement,
         next: usize,
-        loop_exit: Option<usize>,
+        exits: LoopExits,
         exit: usize,
     ) -> Result<usize> {
         let site = statement.site;
@@ -1465,9 +1476,9 @@ impl Builder<'_> {
                 } else {
                     next
                 };
-                let mut false_target = self.sequence(otherwise, after, loop_exit, exit)?;
+                let mut false_target = self.sequence(otherwise, after, exits, exit)?;
                 for arm in arms.iter().rev() {
-                    let body = self.sequence(&arm.body, after, loop_exit, exit)?;
+                    let body = self.sequence(&arm.body, after, exits, exit)?;
                     let header = self.block(arm.site, ir::SiteRole::Source, true)?;
                     self.blocks
                         .get_mut(header)
@@ -1498,7 +1509,15 @@ impl Builder<'_> {
                 self.jump(cleanup, next)?;
                 let advance = self.block(*next_site, ir::SiteRole::LoopAdvance, true)?;
                 let test = self.block(site, ir::SiteRole::LoopTest, false)?;
-                let body = self.sequence(body, advance, Some(cleanup), exit)?;
+                let body = self.sequence(
+                    body,
+                    advance,
+                    LoopExits {
+                        for_exit: Some(cleanup),
+                        do_exit: exits.do_exit,
+                    },
+                    exit,
+                )?;
                 self.emit(
                     test,
                     ir::Instruction::EnumerationNext {
@@ -1573,7 +1592,15 @@ impl Builder<'_> {
                 let first_test = self.block(site, ir::SiteRole::LoopTest, false)?;
                 let later_test = self.block(site, ir::SiteRole::LoopTest, true)?;
                 let advance = self.block(*next_site, ir::SiteRole::LoopAdvance, true)?;
-                let body = self.sequence(body, advance, Some(next), exit)?;
+                let body = self.sequence(
+                    body,
+                    advance,
+                    LoopExits {
+                        for_exit: Some(next),
+                        do_exit: exits.do_exit,
+                    },
+                    exit,
+                )?;
                 for id in [first_test, later_test, advance] {
                     self.blocks
                         .get_mut(id)
@@ -1639,23 +1666,47 @@ impl Builder<'_> {
                 kind,
                 end: loop_end,
             } => {
-                // Pre-test Do: one test block evaluates the condition, the body
-                // falls through back to it. While keeps the body on `if_true`;
-                // Until inverts. Resume targets the loop exit like For.
+                // Pre-test Do: one test block drives the loop, the body falls
+                // through back to it. While keeps the body on `if_true`;
+                // Until inverts. A bare `Do` has no condition, so the test
+                // block becomes an unconditional back edge and the body only
+                // leaves through `Exit Do`. Resume targets the loop exit like
+                // For.
                 let test = self.block(*loop_end, ir::SiteRole::LoopTest, true)?;
-                self.expr(test, condition)?;
-                let body_block = self.sequence(body, test, loop_exit, exit)?;
-                let (if_true, if_false) = match kind {
-                    ast::DoKind::While => (body_block, next),
-                    ast::DoKind::Until => (next, body_block),
-                };
-                self.emit(
+                let body_block = self.sequence(
+                    body,
                     test,
-                    ir::Instruction::Branch {
-                        if_true: ir::Pc(idx(if_true)?),
-                        if_false: ir::Pc(idx(if_false)?),
+                    LoopExits {
+                        for_exit: exits.for_exit,
+                        do_exit: Some(next),
                     },
+                    exit,
                 )?;
+                match kind {
+                    ast::DoKind::While | ast::DoKind::Until => {
+                        let condition = condition
+                            .as_ref()
+                            .ok_or_else(|| error("Do condition invariant"))?;
+                        self.expr(test, condition)?;
+                        let (if_true, if_false) = match kind {
+                            ast::DoKind::While => (body_block, next),
+                            _ => (next, body_block),
+                        };
+                        self.emit(
+                            test,
+                            ir::Instruction::Branch {
+                                if_true: ir::Pc(idx(if_true)?),
+                                if_false: ir::Pc(idx(if_false)?),
+                            },
+                        )?;
+                    }
+                    ast::DoKind::Forever => {
+                        if condition.is_some() {
+                            return Err(error("Do condition invariant"));
+                        }
+                        self.jump(test, body_block)?;
+                    }
+                }
                 self.blocks
                     .get_mut(test)
                     .ok_or_else(|| error("Do resume block"))?
@@ -1687,14 +1738,18 @@ impl Builder<'_> {
                         }
                     }
                     bound::StatementKind::Exit(kind) => {
-                        self.jump(
-                            block,
-                            if *kind == ast::ExitKind::For {
-                                loop_exit.ok_or_else(|| error("Exit For invariant"))?
-                            } else {
-                                exit
-                            },
-                        )?;
+                        let target = match kind {
+                            ast::ExitKind::For => {
+                                exits.for_exit.ok_or_else(|| error("Exit For invariant"))?
+                            }
+                            ast::ExitKind::Do => {
+                                exits.do_exit.ok_or_else(|| error("Exit Do invariant"))?
+                            }
+                            ast::ExitKind::Sub
+                            | ast::ExitKind::Function
+                            | ast::ExitKind::Property => exit,
+                        };
+                        self.jump(block, target)?;
                         return Ok(block);
                     }
                     bound::StatementKind::Stop => {

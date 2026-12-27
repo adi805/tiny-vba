@@ -908,6 +908,8 @@ impl Parser<'_> {
                 ExitKind::Property
             } else if self.eat("For") {
                 ExitKind::For
+            } else if self.eat("Do") {
+                ExitKind::Do
             } else {
                 return Err(self.unsupported("Exit target"));
             };
@@ -1238,17 +1240,17 @@ impl Parser<'_> {
         }
         Ok(parameters)
     }
-    /// Pre-test `Do While cond ... Loop` / `Do Until cond ... Loop`. Bare `Do`
-    /// and post-test `Loop While/Until` forms fail closed in M1.
+    /// Pre-test `Do While cond ... Loop` / `Do Until cond ... Loop`, and bare
+    /// `Do ... Loop`, whose body repeats until `Exit Do` leaves it. Post-test
+    /// `Loop While/Until` forms fail closed in M1.
     fn do_statement(&mut self, start: Span, site: StatementSite) -> PResult<Statement> {
-        let kind = if self.eat("While") {
-            DoKind::While
+        let (kind, condition) = if self.eat("While") {
+            (DoKind::While, Some(self.expr(0)?))
         } else if self.eat("Until") {
-            DoKind::Until
+            (DoKind::Until, Some(self.expr(0)?))
         } else {
-            return Err(self.unsupported("bare Do or post-test Do loop"));
+            (DoKind::Forever, None)
         };
-        let condition = self.expr(0)?;
         self.boundary()?;
         let body = self.block()?;
         let loop_start = self.require("Loop")?.span;

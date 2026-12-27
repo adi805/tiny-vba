@@ -248,6 +248,7 @@ pub enum ExitKind {
     Sub,
     Function,
     For,
+    Do,
 }
 #[derive(Clone, Debug)]
 pub struct Argument {
@@ -309,11 +310,14 @@ pub struct ForEachLoop {
 pub enum DoKind {
     While,
     Until,
+    /// A bare `Do ... Loop`: the body repeats until `Exit Do` leaves it.
+    Forever,
 }
 
 #[derive(Clone, Debug)]
 pub struct DoLoop {
-    pub condition: Expr,
+    /// `None` for a bare `Do ... Loop`, which has no condition to test.
+    pub condition: Option<Expr>,
     pub body: Vec<Statement>,
     pub kind: DoKind,
     pub end: StatementSite,

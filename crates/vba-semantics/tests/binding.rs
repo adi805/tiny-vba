@@ -556,3 +556,45 @@ fn line_input_target_outside_the_subset_fails_closed() -> Result<(), Box<dyn Err
     assert!(error.is_err());
     Ok(())
 }
+
+#[test]
+fn exit_do_needs_an_enclosing_do_and_exit_for_needs_an_enclosing_for() -> Result<(), Box<dyn Error>>
+{
+    // `Exit Do` binds inside a bare `Do ... Loop`.
+    let program = bind(
+        &[parsed(
+            "Sub Demo()\nDim i As Long\nDo\ni = i + 1\nIf i > 3 Then Exit Do\nLoop\nEnd Sub",
+        )?],
+        "Demo",
+    )?;
+    let procedure = program.procedures.first().ok_or("procedure")?;
+    let StatementKind::Do { condition, .. } = &procedure.body.last().ok_or("Do")?.kind else {
+        return Err("Do".into());
+    };
+    assert!(condition.is_none());
+
+    // `Exit Do` outside any loop is rejected.
+    let error = bind(&[parsed("Sub Demo()\nExit Do\nEnd Sub")?], "Demo")
+        .err()
+        .ok_or("reject")?;
+    assert!(error.message.contains("Exit outside"), "{error}");
+
+    // `Exit For` inside a bare `Do` without an enclosing `For` is rejected:
+    // the `Do` loop does not satisfy a `For` exit.
+    let error = bind(
+        &[parsed("Sub Demo()\nDo\nExit For\nLoop\nEnd Sub")?],
+        "Demo",
+    )
+    .err()
+    .ok_or("reject")?;
+    assert!(error.message.contains("Exit outside"), "{error}");
+
+    // `Exit For` inside a `Do` nested in a `For` stays valid.
+    bind(
+        &[parsed(
+            "Sub Demo()\nDim i As Long\nFor i = 1 To 3\nDo\nExit For\nLoop\nNext\nEnd Sub",
+        )?],
+        "Demo",
+    )?;
+    Ok(())
+}

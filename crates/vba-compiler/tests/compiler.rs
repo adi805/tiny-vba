@@ -335,6 +335,8 @@ fn unsupported_and_invalid_binding_never_produces_verified_program() -> Result<(
             "Function Answer() As Long\nExit For\nEnd Function",
             "Exit outside",
         ),
+        ("Sub Answer()\nExit Do\nEnd Sub", "Exit outside"),
+        ("Sub Answer()\nDo\nExit For\nLoop\nEnd Sub", "Exit outside"),
         (
             "Dim x As Unknown\nFunction Answer() As Long\nEnd Function",
             "declared type",
@@ -798,5 +800,37 @@ fn nominal_metadata_accepts_larger_ordinary_classes_but_keeps_a_fixed_ceiling()
         .code,
         "VBA0021"
     );
+    Ok(())
+}
+
+#[test]
+fn bare_do_loop_and_exit_do_lower_to_a_verified_program() -> Result<(), Box<dyn Error>> {
+    let program = build(
+        "Sub Answer()\nDim i As Long\nDo\ni = i + 1\nIf i > 3 Then Exit Do\nLoop\nEnd Sub\n",
+    )?;
+    let procedure = program.program().procedures.first().ok_or("procedure")?;
+    assert!(
+        procedure
+            .checkpoints
+            .iter()
+            .any(|checkpoint| matches!(checkpoint.role, ir::SiteRole::LoopTest))
+    );
+    let jumps = procedure
+        .code
+        .iter()
+        .filter(|instruction| matches!(instruction, I::Jump(_)))
+        .count();
+    assert!(
+        jumps >= 2,
+        "a bare Do needs a back edge and an Exit Do edge: {jumps}"
+    );
+    for instruction in &procedure.code {
+        if let I::Jump(target) = instruction {
+            assert!(matches!(
+                procedure.code.get(target.0 as usize),
+                Some(I::Checkpoint(_))
+            ));
+        }
+    }
     Ok(())
 }

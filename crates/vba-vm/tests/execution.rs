@@ -566,3 +566,29 @@ fn invalid_variant_for_bounds_are_catchable_before_counter_assignment() -> R {
     }
     Ok(())
 }
+
+#[test]
+fn bare_do_loop_runs_until_exit_do_leaves_it() -> R {
+    let mut s = session(
+        "Function Answer() As Long\nDim i As Long\nDo\ni = i + 1\nIf i >= 4 Then Exit Do\nLoop\nAnswer = i\nEnd Function",
+        Limits::default(),
+    )?;
+    assert_eq!(
+        drive(&mut s, &Controller::new())?,
+        Outcome::Completed(ReturnValue::Function(Value::Long(4)))
+    );
+    Ok(())
+}
+
+#[test]
+fn exit_for_inside_a_do_leaves_the_enclosing_for_loop() -> R {
+    let mut s = session(
+        "Function Answer() As Long\nDim i As Long\nDim hits As Long\nFor i = 1 To 5\nDo While hits < 3\nhits = hits + 1\nIf hits = 2 Then Exit For\nLoop\nNext\nAnswer = hits\nEnd Function",
+        Limits::default(),
+    )?;
+    assert_eq!(
+        drive(&mut s, &Controller::new())?,
+        Outcome::Completed(ReturnValue::Function(Value::Long(2)))
+    );
+    Ok(())
+}
