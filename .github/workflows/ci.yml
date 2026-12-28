@@ -14,6 +14,11 @@ jobs:
       matrix:
         os: [ubuntu-24.04, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
+    # Hosted macOS runners have been unavailable since 2026-12-27: the job queues
+    # 15 minutes and is cancelled without a runner (actions/runner#4833). Run
+    # macOS only when asked, so push runs stay green; drop this guard once the
+    # hosted pool recovers.
+    if: matrix.os != 'macos-latest' || github.event_name == 'workflow_dispatch'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
